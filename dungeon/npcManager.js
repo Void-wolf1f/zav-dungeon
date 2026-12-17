@@ -41,6 +41,7 @@ const AI_ORDER = Object.keys(AI_PROFILES);
 class LiveNpcManager {
   constructor(opts = {}) {
     this.onLog = typeof opts.onLog === 'function' ? opts.onLog : () => {};
+    this.onBossDamage = typeof opts.onBossDamage === 'function' ? opts.onBossDamage : null;
     this.npcs = new Map();
     this.parties = new Map(); // partyId -> { id, leaderId, memberIds: [] }
     this.seenHistory = [];
@@ -203,7 +204,9 @@ class LiveNpcManager {
     if (!npc) return false;
     npc.hp = Math.max(0, npc.hp - Math.max(0, Number(dmg) || 0));
     if (npc.hp <= 0) {
+      this.npcs.delete(id);
       this._rebalanceParties();
+      this.onLog(`[NPC DEFEAT] ${npc.username} gugur dan dikeluarkan dari party aktif.`);
       return true;
     }
     return false;
@@ -365,7 +368,9 @@ class LiveNpcManager {
 
       if (dist <= 5.5 && now - npc.lastAtkAt >= prof.atkCooldownMs) {
         npc.lastAtkAt = now;
-        if (typeof target.hp === 'number') {
+        if (target === activeBoss && this.onBossDamage) {
+          this.onBossDamage(npc, npc.atk);
+        } else if (typeof target.hp === 'number') {
           target.hp = Math.max(0, target.hp - npc.atk);
           if (target.hp <= 0 && monstersMap && target.id && monstersMap.has(target.id)) {
             monstersMap.delete(target.id);
