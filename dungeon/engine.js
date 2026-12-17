@@ -174,8 +174,13 @@ class DungeonEngine {
       if (item.stats.reviveOnce) reviveOnce = true;
     }
 
-    if (player.speedBuffUntil && Date.now() < player.speedBuffUntil) {
+    const now = Date.now();
+    if (player.speedBuffUntil && now < player.speedBuffUntil) {
       speedPct += player.speedBuffPct || 0;
+    }
+    if (player.triggerSpeedUntil && now < player.triggerSpeedUntil) {
+      const triggerMult = Math.max(0.1, Math.min(3, Number(player.triggerSpeedMultiplier) || 1));
+      speedPct = ((1 + speedPct / 100) * triggerMult - 1) * 100;
     }
 
     player.atk = Math.round(baseAtk * (1 + atkPct / 100));
