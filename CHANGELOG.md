@@ -1,3 +1,13 @@
+## V1.8.1 (Stability, Gameplay & Security Hardening)
+- **Fix — Player slot accounting:** remove duplicate `players` property so room capacity counts real players; expose total connections separately as `connected`.
+- **Fix — Timed trigger effects:** damage boosts no longer permanently multiply base ATK; speed boost/slow now apply through the stat calculation and expire cleanly.
+- **Fix — TikTok social events:** forward Follow and Share events; ignore delayed disconnect/error events from stale connections and report stream end.
+- **Fix — NPC lifecycle and boss combat:** remove defeated NPCs from the active roster and route NPC boss damage through the authoritative dungeon boss engine.
+- **Fix — Dungeon validation:** reject out-of-range monster/boss attacks, require a living dungeon player for loot pickup, and enforce the active monster cap for gift summons.
+- **Fix — Data safety:** write configuration/account JSON atomically; back up malformed JSON; fail closed rather than overwriting unreadable account data; persist generated default config.
+- **Security — Transitive dependencies:** override vulnerable transitive Axios and ProtobufJS versions while retaining the existing TikTok connector API.
+- **Tests:** add Node.js regression tests for trigger sanitization, NPC quota/lifecycle, party limits, loot validation, and gift spawn caps.
+
 ## V1.8.0.1 (Security, Integration & Payload Hardening)
 - **CRITICAL FIX — `executeTriggerActions()`**: Memperbaiki pemanggilan metode `dungeon.triggerProximityGiftMonster(...)` dan `dungeon.triggerBossEvent(...)` sehingga `summon_monster` dan `boss_summon` tidak lagi `TypeError`.
 - **CRITICAL FIX — Integrasi `TriggerConfigManager` ke TikTok LIVE**: Event Gift asli & Milestone (`like`/`follow`/`share`) kini memanggil `triggerCfg.matchAndConsumeGift()` & `triggerCfg.config.milestones` sebagai sumber kebenaran utama (tanpa pemrosesan ganda).

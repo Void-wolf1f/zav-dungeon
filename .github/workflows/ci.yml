@@ -1,0 +1,30 @@
+name: ZAV Dungeon CI
+
+on:
+  push:
+    branches: [main, "fix/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies and resolve overrides
+        run: npm install
+      - name: Syntax check
+        run: npm run check
+      - name: Regression tests
+        run: npm test
+      - name: Production dependency audit
+        run: npm run security:check

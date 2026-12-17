@@ -81,6 +81,20 @@ class TikTokBridge {
       });
     });
 
+    const emitSocialEvent = (type, data) => {
+      const user = data?.uniqueId || data?.user?.uniqueId || data?.nickname || data?.user?.nickname || 'viewer';
+      this.onEvent({
+        type,
+        user,
+        nickname: data?.nickname || data?.user?.nickname || user,
+        avatar: data?.profilePictureUrl || data?.user?.profilePictureUrl || ''
+      });
+    };
+
+    // These custom events are emitted from the connector's social messages.
+    conn.on('follow', (data) => emitSocialEvent('follow', data));
+    conn.on('share', (data) => emitSocialEvent('share', data));
+
     conn.on('chat', (data) => {
       this.onEvent({
         type: 'chat',
@@ -107,11 +121,20 @@ class TikTokBridge {
     });
 
     conn.on('disconnected', () => {
+      if (this.conn !== conn) return;
       this.connected = false;
       this.emitStatus();
     });
 
+    conn.on('streamEnd', () => {
+      if (this.conn !== conn) return;
+      this.connected = false;
+      this.lastError = 'Siaran TikTok telah berakhir.';
+      this.emitStatus();
+    });
+
     conn.on('error', (err) => {
+      if (this.conn !== conn) return;
       this.lastError = err?.message || 'Koneksi TikTok terputus';
       this.emitStatus();
     });

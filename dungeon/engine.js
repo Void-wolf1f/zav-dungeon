@@ -174,8 +174,13 @@ class DungeonEngine {
       if (item.stats.reviveOnce) reviveOnce = true;
     }
 
-    if (player.speedBuffUntil && Date.now() < player.speedBuffUntil) {
+    const now = Date.now();
+    if (player.speedBuffUntil && now < player.speedBuffUntil) {
       speedPct += player.speedBuffPct || 0;
+    }
+    if (player.triggerSpeedUntil && now < player.triggerSpeedUntil) {
+      const triggerMult = Math.max(0.1, Math.min(3, Number(player.triggerSpeedMultiplier) || 1));
+      speedPct = ((1 + speedPct / 100) * triggerMult - 1) * 100;
     }
 
     player.atk = Math.round(baseAtk * (1 + atkPct / 100));
@@ -369,7 +374,7 @@ class DungeonEngine {
     if (opts.source !== 'boss_minion' && Math.hypot((Number(x) || 0) - (-32), (Number(z) || 0) - (-64)) < 22) {
       return null;
     }
-    if (this.monsters.size >= MAX_ACTIVE_MONSTERS && opts.source !== 'gift_proximity' && opts.source !== 'boss_minion') {
+    if (this.monsters.size >= MAX_ACTIVE_MONSTERS && opts.source !== 'boss_minion') {
       return null;
     }
     const id = `dm_${this.nextMonsterId++}`;
@@ -404,6 +409,9 @@ class DungeonEngine {
   pickupLoot(player, lootId) {
     const drop = this.lootDrops.get(lootId);
     if (!drop) return { ok: false, message: 'Loot sudah diambil.' };
+    if (!player || player.alive === false || player.eliminated || player.mapId !== 'floor_1') {
+      return { ok: false, message: 'Kamu harus hidup dan berada di dungeon untuk mengambil loot.' };
+    }
     if (Math.hypot(player.x - drop.x, player.z - drop.z) > 4.5) {
       return { ok: false, message: 'Terlalu jauh dari loot!' };
     }
@@ -452,6 +460,7 @@ class DungeonEngine {
     }
     const zInfo = getZoneAt(target.mapId, spot.x, spot.z);
     const mon = this.spawnDungeonMonster(zInfo ? zInfo.id : 'proximity', kind || 'skeleton_warrior', spot.x, spot.z, { source: 'gift_proximity' });
+    if (!mon) return { ok: false, reason: 'Batas monster aktif tercapai atau posisi spawn tidak valid.' };
     this.onLog(`[GIFT 5m] ${sender} memunculkan ${mon.name} berjarak ${spot.dist}m dari ${target.name}!`);
     return { ok: true, monster: mon, targetPlayer: target.name, distance: spot.dist };
   }
