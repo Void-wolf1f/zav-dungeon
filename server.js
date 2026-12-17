@@ -159,8 +159,13 @@ function loadConfig() {
   } catch (err) {
     console.error('[CONFIG] Gagal membaca war-config.json:', err.message);
     backupUnreadableJson(CONFIG_PATH, 'CONFIG');
+    const fallback = { ...DEFAULT_CONFIG, giftRules: [...DEFAULT_GIFT_RULES] };
+    saveConfig(fallback);
+    return fallback;
   }
-  return { ...DEFAULT_CONFIG, giftRules: [...DEFAULT_GIFT_RULES] };
+  const fallback = { ...DEFAULT_CONFIG, giftRules: [...DEFAULT_GIFT_RULES] };
+  saveConfig(fallback);
+  return fallback;
 }
 
 function saveConfig(cfg) {
@@ -667,11 +672,14 @@ function loadAccounts() {
   try {
     const raw = fs.readFileSync(ACCOUNTS_PATH, 'utf8');
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('accounts.json harus berupa object JSON.');
+    }
+    return parsed;
   } catch (err) {
     console.error('[AUTH] Gagal membaca accounts.json:', err.message);
     backupUnreadableJson(ACCOUNTS_PATH, 'AUTH');
-    return {};
+    throw new Error('Data akun tidak dapat dibaca. File asli sudah dicadangkan; hentikan perubahan data dan pulihkan backup terlebih dahulu.');
   }
 }
 
@@ -1726,6 +1734,11 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'dungeon_hit', ok: false, message: 'Tidak ada monster dalam jangkauan.' }));
         return;
       }
+      const targetMonster = dungeon.monsters.get(targetId);
+      if (!targetMonster || p.mapId !== 'floor_1' || Math.hypot(targetMonster.x - p.x, targetMonster.z - p.z) > 11) {
+        ws.send(JSON.stringify({ type: 'dungeon_hit', ok: false, message: 'Monster tidak ditemukan atau berada di luar jangkauan.' }));
+        return;
+      }
       if (skillKey !== 'atk') p.lastSkillAt = Date.now();
       const res = dungeon.damageMonster(p, targetId, dmg);
       if (res.defeated) { p.lastKillAt = Date.now(); savePlayerAccountDungeon(p); }
@@ -1760,6 +1773,11 @@ wss.on('connection', (ws) => {
       const skillMult = SKILL_MULTIPLIERS[skillKey] || 1.0;
       const isCrit = Math.random() * 100 < (p.critPct || 5);
       const dmg = Math.round((p.atk || 30) * skillMult * getTriggerAtkMultiplier(p) * (isCrit ? 1.75 : 1));
+      const activeBoss = dungeon.activeBoss;
+      if (!activeBoss || p.mapId !== 'floor_1' || Math.hypot(activeBoss.x - p.x, activeBoss.z - p.z) > 12) {
+        ws.send(JSON.stringify({ type: 'dungeon_boss_hit', ok: false, message: 'Boss tidak aktif atau berada di luar jangkauan.' }));
+        return;
+      }
       const res = dungeon.damageBoss(p, dmg);
       if (res.defeated) {
         const party = dungeon.getPartyMembers(res.partyId, state.players);
