@@ -20,6 +20,30 @@ const ACCOUNTS_PATH = path.join(__dirname, 'data', 'accounts.json');
 const CONFIG_PATH = path.join(__dirname, 'war-config.json');
 const VERSION_PATH = path.join(__dirname, 'VERSION.json');
 
+function writeJsonAtomic(filePath, value) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(value, null, 2), 'utf8');
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath); } catch (_) {}
+    throw err;
+  }
+}
+
+function backupUnreadableJson(filePath, label) {
+  try {
+    if (!fs.existsSync(filePath)) return;
+    const backupPath = `${filePath}.corrupt-${Date.now()}.bak`;
+    fs.copyFileSync(filePath, backupPath);
+    console.error(`[${label}] File JSON tidak valid. Salinan disimpan di ${backupPath}`);
+  } catch (backupErr) {
+    console.error(`[${label}] Gagal membuat backup file:`, backupErr.message);
+  }
+}
+
 function loadVersionInfo() {
   try {
     if (fs.existsSync(VERSION_PATH)) {
@@ -132,14 +156,21 @@ function loadConfig() {
         giftRules: loadedRules
       };
     }
-  } catch (_) {}
+  } catch (err) {
+    console.error('[CONFIG] Gagal membaca war-config.json:', err.message);
+    backupUnreadableJson(CONFIG_PATH, 'CONFIG');
+  }
   return { ...DEFAULT_CONFIG, giftRules: [...DEFAULT_GIFT_RULES] };
 }
 
 function saveConfig(cfg) {
   try {
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
-  } catch (_) {}
+    writeJsonAtomic(CONFIG_PATH, cfg);
+    return true;
+  } catch (err) {
+    console.error('[CONFIG] Gagal menyimpan war-config.json:', err.message);
+    return false;
+  }
 }
 
 let config = loadConfig();
@@ -621,14 +652,16 @@ function loadAccounts() {
     const raw = fs.readFileSync(ACCOUNTS_PATH, 'utf8');
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch (_) {
+  } catch (err) {
+    console.error('[AUTH] Gagal membaca accounts.json:', err.message);
+    backupUnreadableJson(ACCOUNTS_PATH, 'AUTH');
     return {};
   }
 }
 
 function saveAccounts(accounts) {
   ensureAccountsFile();
-  fs.writeFileSync(ACCOUNTS_PATH, JSON.stringify(accounts, null, 2), 'utf8');
+  writeJsonAtomic(ACCOUNTS_PATH, accounts);
 }
 
 function hashPassword(password, salt) {
@@ -775,7 +808,7 @@ function broadcast(payload) {
 }
 
 const tiktok = new TikTokBridge((evt) => {
-  if (evt && (evt.type === 'member' || evt.type === 'chat' || evt.type === 'like' || evt.type === 'gift')) {
+  if (evt && (evt.type === 'member' || evt.type === 'chat' || evt.type === 'like' || evt.type === 'gift' || evt.type === 'follow' || evt.type === 'share')) {
     npcManager.registerViewer({ username: evt.user, nickname: evt.nickname || evt.user, avatar: evt.avatar || '', source: evt.type });
   }
   if (evt.type === 'status') {
@@ -982,8 +1015,8 @@ function getSlotCounts() {
   const maxPlayer = Math.max(1, Math.min(30, Number(lim.maxPlayer || ((lim.maxHero || 5) + (lim.maxGift || 5))) || 10));
   return {
     players: playerCount,
+    connected: state.players.size,
     maxPlayer,
-    players: state.players.size,
     hero: playerCount,
     gift: 0,
     maxHero: maxPlayer,
@@ -1029,6 +1062,12 @@ function buildSnapshot() {
       pitch: Number(p.pitch.toFixed(3)),
       hp: Math.round(p.hp),
       maxHp: p.maxHp,
+      atk: p.atk || 30,
+      speedMult: Number((p.speedMult || 1).toFixed(3)),
+      triggerBuffs: {
+        damage: p.triggerAtkUntil > now ? Math.ceil((p.triggerAtkUntil - now) / 1000) : 0,
+        speed: p.triggerSpeedUntil > now ? Math.ceil((p.triggerSpeedUntil - now) / 1000) : 0
+      },
       lives: p.lives ?? MAX_LIVES,
       maxLives: MAX_LIVES,
       eliminated: Boolean(p.eliminated),
@@ -1187,8 +1226,9 @@ function handleShot(shooter, ox, oy, oz, dx, dy, dz) {
 
   if (bestMonster) {
     bestMonster.damagedBy.add(shooter.id);
-    const boostMult = state.damageBoostUntil > Date.now() ? 2 : 1;
-    const finalDmg = Math.round(w.dmg * getKillPowerMultiplier(shooter.kills || 0) * boostMult);
+    const now = Date.now();
+    const globalBoost = state.damageBoostUntil > now ? 2 : 1;
+    const finalDmg = Math.round(w.dmg * getKillPowerMultiplier(shooter.kills || 0) * globalBoost * getTriggerAtkMultiplier(shooter, now));
     bestMonster.hp -= finalDmg;
     if (bestMonster.hp <= 0) {
       bestMonster.hp = 0;
@@ -1261,6 +1301,11 @@ setInterval(() => {
       p.weaponId = revertId;
       p.tier = (WEAPONS[revertId] || WEAPONS['blaster-a']).tier;
       p.prevWeaponId = null;
+    }
+    if (p.triggerSpeedUntil && now >= p.triggerSpeedUntil) {
+      p.triggerSpeedUntil = 0;
+      p.triggerSpeedMultiplier = 1;
+      dungeon.recomputePlayerStats(p);
     }
     if (!p.alive && !p.eliminated && p.lives > 0 && now >= p.respawnAt) {
       const sp = randomHeroSpawn();
@@ -1651,7 +1696,7 @@ wss.on('connection', (ws) => {
       }
       const skillMult = SKILL_MULTIPLIERS[skillKey] || 1.0;
       const isCrit = Math.random() * 100 < (p.critPct || 5);
-      const dmg = Math.round((p.atk || 30) * skillMult * (isCrit ? 1.75 : 1));
+      const dmg = Math.round((p.atk || 30) * skillMult * getTriggerAtkMultiplier(p) * (isCrit ? 1.75 : 1));
       let targetId = msg.monsterId;
       if (!targetId) {
         // Auto-target nearest monster within range
@@ -1698,7 +1743,7 @@ wss.on('connection', (ws) => {
       }
       const skillMult = SKILL_MULTIPLIERS[skillKey] || 1.0;
       const isCrit = Math.random() * 100 < (p.critPct || 5);
-      const dmg = Math.round((p.atk || 30) * skillMult * (isCrit ? 1.75 : 1));
+      const dmg = Math.round((p.atk || 30) * skillMult * getTriggerAtkMultiplier(p) * (isCrit ? 1.75 : 1));
       const res = dungeon.damageBoss(p, dmg);
       if (res.defeated) {
         const party = dungeon.getPartyMembers(res.partyId, state.players);
@@ -1954,68 +1999,104 @@ wss.on('connection', (ws) => {
 });
 
 
-// === V1.7.0.0: PERSISTENT GIFT, MILESTONE, EFFECT & CUSTOM TRIGGER API ===
+// === V1.8.1: PERSISTENT GIFT, MILESTONE, EFFECT & CUSTOM TRIGGER API ===
+function getTriggerAtkMultiplier(player, now = Date.now()) {
+  if (!player || !(player.triggerAtkUntil > now)) return 1;
+  return Math.max(1, Math.min(10, Number(player.triggerAtkMultiplier) || 1));
+}
+
 function executeTriggerActions(actions, sourceLabel = 'Trigger') {
   const now = Date.now();
   const applied = [];
-  const heroes = Array.from(state.players.values()).filter((p) => p && p.role !== 'drone' && p.alive !== false);
+  const heroes = Array.from(state.players.values()).filter((p) => p && p.role !== 'drone' && p.alive !== false && !p.eliminated);
+  let shouldPersistAccounts = false;
+  const durationMs = (value, fallback) => Math.max(1, Math.min(600, Number(value) || fallback)) * 1000;
+
   for (const act of (Array.isArray(actions) ? actions : [])) {
+    if (!act || typeof act !== 'object') continue;
     const eff = String(act.effect || '').toLowerCase();
     if (eff === 'heal') {
-      const val = Number(act.value) || 40;
+      const val = Math.max(0, Math.min(100000, Number(act.value) || 40));
       heroes.forEach((p) => { p.hp = Math.min(p.maxHp || 150, (p.hp || 100) + val); });
       applied.push(`heal +${val}`);
     } else if (eff === 'shield') {
-      const dur = (Number(act.durationSec) || 10) * 1000;
+      const dur = durationMs(act.durationSec, 10);
+      state.shieldUntil = Math.max(state.shieldUntil || 0, now + dur);
       heroes.forEach((p) => { p.shieldUntil = Math.max(p.shieldUntil || 0, now + dur); });
-      applied.push(`shield ${act.durationSec || 10}s`);
+      applied.push(`shield ${Math.round(dur / 1000)}s`);
     } else if (eff === 'damage_boost') {
-      const mult = Number(act.multiplier) || 1.5;
-      heroes.forEach((p) => { p.atk = Math.min(500, Math.round((p.atk || 30) * mult)); });
-      applied.push(`dmg x${mult}`);
-    } else if (eff === 'speed_boost') {
-      const mult = Number(act.multiplier) || 1.4;
-      heroes.forEach((p) => { p.speedMult = mult; });
-      applied.push(`speed x${mult}`);
+      const mult = Math.max(1, Math.min(10, Number(act.multiplier) || 1.5));
+      const dur = durationMs(act.durationSec, 15);
+      heroes.forEach((p) => {
+        const active = p.triggerAtkUntil > now;
+        const current = active ? Number(p.triggerAtkMultiplier) || 1 : 1;
+        p.triggerAtkMultiplier = Math.max(current, mult);
+        p.triggerAtkUntil = Math.max(p.triggerAtkUntil || 0, now + dur);
+      });
+      applied.push(`dmg x${mult} (${Math.round(dur / 1000)}s)`);
+    } else if (eff === 'speed_boost' || eff === 'nerf_slow') {
+      const fallback = eff === 'speed_boost' ? 1.4 : 0.55;
+      const mult = Math.max(0.1, Math.min(3, Number(act.multiplier) || fallback));
+      const dur = durationMs(act.durationSec, eff === 'speed_boost' ? 12 : 8);
+      heroes.forEach((p) => {
+        const active = p.triggerSpeedUntil > now;
+        const current = active ? Number(p.triggerSpeedMultiplier) || 1 : 1;
+        p.triggerSpeedMultiplier = eff === 'speed_boost'
+          ? Math.min(3, current * mult)
+          : Math.max(0.1, Math.min(current, mult));
+        p.triggerSpeedUntil = Math.max(p.triggerSpeedUntil || 0, now + dur);
+        dungeon.recomputePlayerStats(p);
+      });
+      applied.push(`${eff === 'speed_boost' ? 'speed' : 'slow'} x${mult} (${Math.round(dur / 1000)}s)`);
     } else if (eff === 'buff_op') {
-      const dur = (Number(act.durationSec) || 6) * 1000;
-      heroes.forEach((p) => { p.opUntil = Math.max(p.opUntil || 0, now + dur); });
-      applied.push(`op ${act.durationSec || 6}s`);
+      const dur = durationMs(act.durationSec, 6);
+      state.shieldUntil = Math.max(state.shieldUntil || 0, now + dur);
+      heroes.forEach((p) => {
+        p.opUntil = Math.max(p.opUntil || 0, now + dur);
+        p.shieldUntil = Math.max(p.shieldUntil || 0, now + dur);
+      });
+      applied.push(`op/shield ${Math.round(dur / 1000)}s`);
     } else if (eff === 'add_life') {
-      const cnt = Number(act.count) || 1;
-      heroes.forEach((p) => { p.lives = (p.lives || 3) + cnt; });
-      applied.push(`life +${cnt}`);
+      const cnt = Math.max(1, Math.min(MAX_LIVES, Math.round(Number(act.count) || 1)));
+      heroes.forEach((p) => { p.lives = Math.min(MAX_LIVES, (p.lives || 3) + cnt); });
+      applied.push(`life +${cnt} (max ${MAX_LIVES})`);
     } else if (eff === 'weapon') {
-      const bonus = Number(act.value) || 15;
-      heroes.forEach((p) => { p.atk = (p.atk || 30) + bonus; });
+      const bonus = Math.max(0, Math.min(500, Number(act.value) || 15));
+      heroes.forEach((p) => { p.atk = Math.min(500, (p.atk || 30) + bonus); });
       applied.push(`weapon +${bonus} ATK`);
     } else if (eff === 'gift_coins') {
-      const val = Number(act.value) || 50;
+      const val = Math.max(0, Math.min(100000, Number(act.value) || 50));
       heroes.forEach((p) => { p.coins = (p.coins || 0) + val; });
+      shouldPersistAccounts = true;
       applied.push(`coins +${val}`);
     } else if (eff === 'gift_item' && act.itemId) {
-      const cnt = Number(act.count) || 1;
-      heroes.forEach((p) => { dungeon._addItem(p.storedInventory || [], act.itemId, cnt); });
+      const cnt = Math.max(1, Math.min(20, Math.round(Number(act.count) || 1)));
+      heroes.forEach((p) => { if (dungeon._addItem(p.storedInventory || [], act.itemId, cnt)) shouldPersistAccounts = true; });
       applied.push(`item ${act.itemId} x${cnt}`);
     } else if (eff === 'freeze') {
-      const dur = (Number(act.durationSec) || 4) * 1000;
+      const dur = durationMs(act.durationSec, 4);
       state.nerfs.freezeUntil = Math.max(state.nerfs.freezeUntil || 0, now + dur);
-      applied.push(`freeze ${act.durationSec || 4}s`);
-    } else if (eff === 'nerf_slow') {
-      heroes.forEach((p) => { p.speedMult = Number(act.multiplier) || 0.55; });
-      applied.push(`slow x${act.multiplier || 0.55}`);
+      applied.push(`freeze ${Math.round(dur / 1000)}s`);
     } else if (eff === 'summon_monster') {
-      const cnt = Number(act.count) || 1;
+      const cnt = Math.max(1, Math.min(20, Math.round(Number(act.count) || 1)));
+      let spawned = 0;
       for (let i = 0; i < cnt; i++) {
-        dungeon.triggerProximityGiftMonster(act.monsterKind || 'skeleton_warrior', state.players, sourceLabel);
+        const result = dungeon.triggerProximityGiftMonster(act.monsterKind || 'skeleton_warrior', state.players, sourceLabel);
+        if (result.ok) spawned++;
       }
-      applied.push(`summon ${cnt}x ${act.monsterKind || 'skeleton_warrior'}`);
+      applied.push(`summon ${spawned}/${cnt}x ${act.monsterKind || 'skeleton_warrior'}`);
     } else if (eff === 'boss_summon') {
-      dungeon.triggerBossEvent(state.players, null, sourceLabel);
-      applied.push('boss_summon');
+      const result = dungeon.triggerBossEvent(state.players, null, sourceLabel);
+      applied.push(result.ok ? 'boss_summon' : `boss_summon failed: ${result.message || 'unavailable'}`);
     }
   }
-  if (typeof addLog === 'function') addLog(`[TRIGGER: ${sourceLabel}] ${applied.join(', ') || 'No-op'}`);
+
+  if (shouldPersistAccounts) {
+    for (const player of heroes) {
+      if (player.accountKey) savePlayerAccountDungeon(player);
+    }
+  }
+  pushLog(`[TRIGGER: ${sourceLabel}] ${applied.join(', ') || 'No-op'}`);
   return { ok: true, applied };
 }
 
