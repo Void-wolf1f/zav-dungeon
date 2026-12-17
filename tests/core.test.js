@@ -77,3 +77,11 @@ test('gift monster spawns respect the global active-monster cap', () => {
     null
   );
 });
+
+test('TikTok bridge loads the legacy connector API without opening a live connection', () => {
+  const TikTokBridge = require('../tiktok');
+  const bridge = new TikTokBridge(() => {});
+  assert.equal(typeof bridge.connect, 'function');
+  assert.equal(typeof bridge.disconnect, 'function');
+  assert.equal(bridge.getStatus().sdkAvailable, true);
+});
