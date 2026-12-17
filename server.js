@@ -317,7 +317,23 @@ dungeon = new DungeonEngine({
   onBroadcast: (payload) => broadcast(payload)
 });
 
-const npcManager = new LiveNpcManager({ onLog: (txt) => pushLog(txt) });
+const npcManager = new LiveNpcManager({
+  onLog: (txt) => pushLog(txt),
+  onBossDamage: (npc, damage) => {
+    const result = dungeon.damageBoss(npc, damage);
+    if (result.defeated) {
+      const partyMembers = dungeon.getPartyMembers(result.partyId, state.players);
+      for (const member of partyMembers) {
+        member.coins = (member.coins || 0) + result.coinReward;
+        dungeon._addItem(member.dungeonInventory, result.rewardItem, 1);
+        dungeon._addItem(member.dungeonInventory, 'boss_core', 1);
+        savePlayerAccountDungeon(member);
+      }
+      pushLog(`[NPC BOSS] ${npc.username} membantu mengalahkan Boss! Hadiah party diproses.`);
+    }
+    return result;
+  }
+});
 
 function pushLog(text) {
   state.eventLog.unshift({ ts: Date.now(), text });
