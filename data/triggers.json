@@ -1,0 +1,154 @@
+{
+  "version": "V1.7.0.0",
+  "milestones": {
+    "like": {
+      "target": 1000,
+      "enabled": true,
+      "actions": [
+        {
+          "effect": "heal",
+          "value": 40,
+          "durationSec": 0,
+          "multiplier": 1,
+          "count": 1
+        }
+      ]
+    },
+    "follow": {
+      "target": 50,
+      "enabled": true,
+      "actions": [
+        {
+          "effect": "summon_monster",
+          "count": 1,
+          "hp": 110,
+          "damage": 12,
+          "monsterKind": "skeleton_warrior"
+        }
+      ]
+    },
+    "share": {
+      "target": 30,
+      "enabled": true,
+      "actions": [
+        {
+          "effect": "shield",
+          "value": 45,
+          "durationSec": 10
+        },
+        {
+          "effect": "damage_boost",
+          "durationSec": 12,
+          "multiplier": 1.4
+        }
+      ]
+    }
+  },
+  "gifts": [
+    {
+      "id": "gift_rose",
+      "name": "Rose",
+      "label": "Heal Ringan + Koin",
+      "triggerType": "gift",
+      "triggerKey": "Rose",
+      "enabled": true,
+      "cooldownSec": 2,
+      "maxUses": 0,
+      "usesCount": 0,
+      "lastUsedAt": 0,
+      "actions": [
+        {
+          "effect": "heal",
+          "value": 35
+        },
+        {
+          "effect": "gift_coins",
+          "value": 15
+        }
+      ]
+    },
+    {
+      "id": "gift_tiktok",
+      "name": "TikTok",
+      "label": "Summon Skeleton Dekat Pemain",
+      "triggerType": "gift",
+      "triggerKey": "TikTok",
+      "enabled": true,
+      "cooldownSec": 3,
+      "maxUses": 0,
+      "usesCount": 0,
+      "lastUsedAt": 0,
+      "actions": [
+        {
+          "effect": "summon_monster",
+          "count": 1,
+          "hp": 120,
+          "damage": 14,
+          "monsterKind": "skeleton_warrior"
+        }
+      ]
+    },
+    {
+      "id": "gift_doughnut",
+      "name": "Doughnut",
+      "label": "Shield + Damage Boost",
+      "triggerType": "gift",
+      "triggerKey": "Doughnut",
+      "enabled": true,
+      "cooldownSec": 5,
+      "maxUses": 0,
+      "usesCount": 0,
+      "lastUsedAt": 0,
+      "actions": [
+        {
+          "effect": "shield",
+          "value": 60,
+          "durationSec": 12
+        },
+        {
+          "effect": "damage_boost",
+          "durationSec": 12,
+          "multiplier": 1.5
+        }
+      ]
+    },
+    {
+      "id": "gift_icecream",
+      "name": "Ice Cream Cone",
+      "label": "Freeze Pemain 4 Detik",
+      "triggerType": "gift",
+      "triggerKey": "Ice Cream Cone",
+      "enabled": true,
+      "cooldownSec": 6,
+      "maxUses": 0,
+      "usesCount": 0,
+      "lastUsedAt": 0,
+      "actions": [
+        {
+          "effect": "freeze",
+          "durationSec": 4
+        }
+      ]
+    },
+    {
+      "id": "gift_lion",
+      "name": "Lion",
+      "label": "Boss Event Summon!",
+      "triggerType": "gift",
+      "triggerKey": "Lion",
+      "enabled": true,
+      "cooldownSec": 15,
+      "maxUses": 3,
+      "usesCount": 0,
+      "lastUsedAt": 0,
+      "actions": [
+        {
+          "effect": "boss_summon",
+          "hp": 1400,
+          "damage": 38
+        }
+      ]
+    }
+  ],
+  "customTriggers": []
+}

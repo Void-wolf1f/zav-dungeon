@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#261c15"/>
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="none" stroke="#fdba74" stroke-opacity="0.45" stroke-width="2"/>
+  <text x="32" y="38" text-anchor="middle" font-size="26" font-family="sans-serif">☕</text>
+  <text x="32" y="56" text-anchor="middle" font-size="9" font-weight="bold" fill="#fdba74" font-family="sans-serif">SKY</text>
+</svg>

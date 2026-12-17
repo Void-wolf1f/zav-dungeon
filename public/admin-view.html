@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ZAV LIVE DUNGEON — Admin View 3D (Minecraft Fly)</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --panel: rgba(11, 16, 26, 0.72);
+      --panel-solid: rgba(11, 16, 26, 0.92);
+      --border: rgba(255, 255, 255, 0.22);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #090c14;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      touch-action: none;
+    }
+    #viewCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Crosshair tipis ala Minecraft */
+    .crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 8;
+      opacity: 0.72;
+    }
+    .crosshair::before, .crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 3px rgba(0,0,0,0.9);
+    }
+    .crosshair::before { top: 8px; left: 2px; width: 14px; height: 2px; }
+    .crosshair::after { left: 8px; top: 2px; width: 2px; height: 14px; }
+
+    /* Zona Touch Kanan untuk Look Camera */
+    #lookZone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 62vw;
+      height: 100%;
+      z-index: 5;
+      touch-action: none;
+    }
+
+    /* Analog Joystick Kiri (Minecraft / FPS Mobile) */
+    #joyZone {
+      position: fixed;
+      left: max(18px, env(safe-area-inset-left));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.42);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(4px);
+      z-index: 15;
+      touch-action: none;
+    }
+    #joyKnob {
+      position: absolute;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      left: 39px;
+      top: 39px;
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.9), rgba(56,189,248,0.8));
+      border: 2px solid rgba(255,255,255,0.7);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      pointer-events: none;
+    }
+
+    /* Tombol Terbang Kanan Bawah ala Minecraft Creative */
+    .mc-controls {
+      position: fixed;
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      display: grid;
+      grid-template-columns: 58px 58px;
+      grid-template-rows: 58px 58px;
+      gap: 10px;
+      z-index: 15;
+    }
+    .mc-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(5px);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .mc-btn small { font-size: 9px; font-weight: 600; color: var(--muted); }
+    .mc-btn:active, .mc-btn.pressed {
+      background: rgba(56, 189, 248, 0.78);
+      color: #061019;
+      border-color: #fff;
+      transform: scale(0.95);
+    }
+    .mc-btn.pressed small { color: #061019; }
+    .mc-btn.fly-on {
+      background: rgba(34, 197, 94, 0.65);
+      border-color: rgba(187, 247, 208, 0.9);
+    }
+    .mc-btn.speed-on {
+      background: rgba(245, 158, 11, 0.72);
+      border-color: rgba(254, 243, 199, 0.9);
+      color: #1c1204;
+    }
+    .mc-btn.speed-on small { color: #1c1204; }
+
+    /* Bar Atas Minimalis (supaya layar landscape tetap lega!) */
+    .hud-top {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .chip {
+      background: var(--panel);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .chip.info { cursor: default; font-weight: 600; color: var(--muted); }
+    .chip.info strong { color: #fff; }
+    .chip.active { background: var(--accent); color: #061019; border-color: var(--accent); }
+    .chip.map-active { background: var(--gold); color: #1c1204; border-color: var(--gold); }
+
+    /* Drawer Menu & Teleport (hidden by default biar bersih!) */
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(300px, 82vw);
+      background: var(--panel-solid);
+      border-left: 1px solid var(--border);
+      padding: 14px;
+      z-index: 40;
+      transform: translateX(100%);
+      transition: transform 0.2s ease-out;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .drawer h4 {
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .drawer-btn {
+      width: 100%;
+      text-align: left;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .drawer-btn.active { background: var(--gold); color: #1a1102; border-color: var(--gold); }
+
+    /* Loading Overlay */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 11, 18, 0.94);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 60;
+    }
+    .loading-overlay.hidden { display: none; }
+    .progress-wrap { width: 250px; height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.1s; }
+    .loading-text { font-size: 12px; color: var(--muted); text-align: center; padding: 0 20px; }
+
+    /* Banner Tap-to-Fullscreen saat baru buka di HP */
+    .fs-banner {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 11, 18, 0.82);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 55;
+      padding: 20px;
+      text-align: center;
+    }
+    .fs-banner.hidden { display: none; }
+    .fs-start-btn {
+      background: var(--accent);
+      color: #061019;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 26px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(56, 189, 248, 0.4);
+    }
+
+    @media (max-width: 720px) {
+      .hide-sm { display: none; }
+      #joyZone { width: 118px; height: 118px; }
+      #joyKnob { width: 48px; height: 48px; left: 35px; top: 35px; }
+      .mc-controls { grid-template-columns: 52px 52px; grid-template-rows: 52px 52px; gap: 8px; }
+      .mc-btn { width: 52px; height: 52px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="viewCanvas"></canvas>
+  <div class="crosshair"></div>
+  <div id="lookZone"></div>
+
+  <!-- Loading Blueprint -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div style="font-size:15px;font-weight:800;letter-spacing:0.04em">MEMUAT DUNGEON 3D...</div>
+    <div class="progress-wrap"><div id="progressFill" class="progress-fill"></div></div>
+    <div id="loadingText" class="loading-text">Menyiapkan aset KayKit Dungeon Pack...</div>
+  </div>
+
+  <!-- Tap-to-Enter Fullscreen Landscape -->
+  <div id="fsBanner" class="fs-banner hidden">
+    <div style="font-size:18px;font-weight:800;color:#fff">ZAV LIVE DUNGEON — EXPLORE MODE</div>
+    <div style="font-size:12.5px;color:#cbd5e1;max-width:360px">
+      Mode <strong>Terbang & Nembus (Minecraft Fly)</strong> siap! Klik tombol di bawah untuk langsung <strong>Fullscreen Landscape</strong>.
+    </div>
+    <button id="fsStartBtn" class="fs-start-btn">MULAI FULLSCREEN</button>
+    <button id="fsSkipBtn" class="chip" style="padding:8px 14px">Lanjut tanpa Fullscreen</button>
+  </div>
+
+  <!-- HUD Atas Ringkas -->
+  <div class="hud-top">
+    <div class="hud-group">
+      <div class="chip info"><strong id="mapBadge">SPAWN HUB</strong> <span id="modeBadge" style="color:#86efac">• FLY</span></div>
+      <div class="chip info hide-sm" id="coordsHud">0, 3, 12 • 60 FPS</div>
+    </div>
+    <div class="hud-group">
+      <button id="topBtnBtn" class="chip">TOP-DOWN</button>
+      <button id="fsToggleBtn" class="chip">FULL</button>
+      <button id="menuBtn" class="chip active">MENU / TP</button>
+    </div>
+  </div>
+
+  <!-- Analog Joystick Kiri -->
+  <div id="joyZone">
+    <div id="joyKnob"></div>
+  </div>
+
+  <!-- Tombol Kontrol Terbang ala Minecraft (Kanan Bawah) -->
+  <div class="mc-controls">
+    <button id="btnFlyToggle" class="mc-btn fly-on" type="button">FLY<small>NOCLIP</small></button>
+    <button id="btnUp" class="mc-btn" type="button">▲<small>NAIK</small></button>
+    <button id="btnSpeed" class="mc-btn" type="button">1x<small>SPEED</small></button>
+    <button id="btnDown" class="mc-btn" type="button">▼<small>TURUN</small></button>
+  </div>
+
+  <!-- Drawer Menu, Pindah Map & Teleport -->
+  <div id="drawer" class="drawer">
+    <div class="drawer-head">
+      <strong style="font-size:13px">MENU & TELEPORT</strong>
+      <button id="closeDrawerBtn" class="chip">Tutup</button>
+    </div>
+
+    <h4>Pilih Map</h4>
+    <button id="btnMapHub" class="drawer-btn active">MAP 01 — Spawn Hub & Bar</button>
+    <button id="btnMapFloor1" class="drawer-btn">LANTAI 1 — The Sunken Vault</button>
+
+    <h4>Teleport Area</h4>
+    <div id="roomList" style="display:flex;flex-direction:column;gap:5px"></div>
+
+    <h4>Tautan</h4>
+    <a href="/admin" style="text-decoration:none"><button type="button" class="drawer-btn">Buka Dasbor Admin Live</button></a>
+    <div style="font-size:11px;color:var(--muted);line-height:1.45;margin-top:4px">
+      <strong>Touch:</strong> Analog kiri = jalan/terbang • Geser layar kanan = lihat • ▲/▼ = naik/turun • FLY = nembus tembok.<br />
+      <strong>PC:</strong> WASD = gerak • Space/Q = naik/turun • Shift = ngebut • Drag mouse = lihat.
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { ArenaScene3D } from '/js/scene3d.js';
+
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const progressFill = document.getElementById('progressFill');
+    const loadingText = document.getElementById('loadingText');
+    const fsBanner = document.getElementById('fsBanner');
+    const drawer = document.getElementById('drawer');
+    const roomListEl = document.getElementById('roomList');
+    const mapBadge = document.getElementById('mapBadge');
+    const modeBadge = document.getElementById('modeBadge');
+    const coordsHud = document.getElementById('coordsHud');
+
+    const scene3d = new ArenaScene3D(document.getElementById('viewCanvas'), { isFps: true, autoLoadMap: false });
+    window.addEventListener('resize', () => scene3d.resize());
+
+    // State Player / Camera (Minecraft Creative Noclip Fly default!)
+    let flyEnabled = true;      // true = bebas terbang & nembus tembok
+    let speedMult = 1;          // 1x | 2x | 3x
+    let topDownActive = false;
+    let yaw = 0;
+    let pitch = -0.05;
+    let isUpHeld = false;
+    let isDownHeld = false;
+    const keys = new Set();
+
+    // Analog joystick state (-1..1)
+    const joy = { x: 0, y: 0, pointerId: null, originX: 0, originY: 0 };
+    const joyZone = document.getElementById('joyZone');
+    const joyKnob = document.getElementById('joyKnob');
+
+    // Look drag state
+    const look = { pointerId: null, lastX: 0, lastY: 0 };
+    const lookZone = document.getElementById('lookZone');
+
+    function enterFullscreenLandscape() {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req && !document.fullscreenElement) {
+        req.call(el).then(() => {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        }).catch(() => {});
+      } else if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+      fsBanner.classList.add('hidden');
+    }
+
+    document.getElementById('fsStartBtn').onclick = enterFullscreenLandscape;
+    document.getElementById('fsSkipBtn').onclick = () => fsBanner.classList.add('hidden');
+    document.getElementById('fsToggleBtn').onclick = () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      } else {
+        enterFullscreenLandscape();
+      }
+    };
+
+    function applyRot() {
+      scene3d.camera.rotation.order = 'YXZ';
+      scene3d.camera.rotation.y = yaw;
+      scene3d.camera.rotation.x = Math.max(-Math.PI / 2 + 0.03, Math.min(Math.PI / 2 - 0.03, pitch));
+    }
+
+    function teleport(x, y, z, nextYaw = yaw, nextPitch = -0.05) {
+      topDownActive = false;
+      document.getElementById('topBtnBtn').classList.remove('active');
+      scene3d.camera.position.set(x, y, z);
+      yaw = nextYaw;
+      pitch = nextPitch;
+      applyRot();
+    }
+
+    function updateModeHud() {
+      const btnFly = document.getElementById('btnFlyToggle');
+      btnFly.classList.toggle('fly-on', flyEnabled);
+      btnFly.innerHTML = flyEnabled ? 'FLY<small>NOCLIP</small>' : 'WALK<small>DARAT</small>';
+      if (topDownActive) {
+        modeBadge.textContent = '• TOP-DOWN';
+        modeBadge.style.color = '#fbbf24';
+      } else if (flyEnabled) {
+        modeBadge.textContent = '• FLY NOCLIP';
+        modeBadge.style.color = '#86efac';
+      } else {
+        modeBadge.textContent = '• WALK';
+        modeBadge.style.color = '#38bdf8';
+      }
+    }
+
+    // Drawer Controls
+    document.getElementById('menuBtn').onclick = () => drawer.classList.toggle('open');
+    document.getElementById('closeDrawerBtn').onclick = () => drawer.classList.remove('open');
+
+    // Fly toggle
+    document.getElementById('btnFlyToggle').onclick = () => {
+      flyEnabled = !flyEnabled;
+      topDownActive = false;
+      document.getElementById('topBtnBtn').classList.remove('active');
+      if (!flyEnabled) {
+        scene3d.camera.position.y = 1.7;
+      }
+      updateModeHud();
+    };
+
+    // Speed cycle (1x -> 2x -> 3x)
+    document.getElementById('btnSpeed').onclick = () => {
+      speedMult = speedMult === 1 ? 2 : speedMult === 2 ? 3 : 1;
+      const btn = document.getElementById('btnSpeed');
+      btn.classList.toggle('speed-on', speedMult > 1);
+      btn.innerHTML = `${speedMult}x<small>SPEED</small>`;
+    };
+
+    // Top-down blueprint toggle
+    document.getElementById('topBtnBtn').onclick = () => {
+      const def = scene3d.getCurrentMapDef();
+      if (!def) return;
+      topDownActive = !topDownActive;
+      document.getElementById('topBtnBtn').classList.toggle('active', topDownActive);
+      if (topDownActive) {
+        flyEnabled = true;
+        const y = def.id === 'floor_1' ? 118 : 68;
+        const cx = def.id === 'floor_1' ? 4 : 0;
+        const cz = def.id === 'floor_1' ? 6 : 0;
+        scene3d.camera.position.set(cx, y, cz + 0.1);
+        yaw = 0;
+        pitch = -Math.PI / 2 + 0.03;
+        applyRot();
+      } else {
+        const sp = def.spawnPoint || { x: 0, y: 2.2, z: 12 };
+        teleport(sp.x, sp.y || 2.2, sp.z, 0, -0.05);
+      }
+      updateModeHud();
+    };
+
+    // Hold buttons Naik / Turun
+    function bindHold(el, setter) {
+      const on = (e) => { e.preventDefault(); setter(true); el.classList.add('pressed'); if (!flyEnabled) { flyEnabled = true; updateModeHud(); } };
+      const off = (e) => { e.preventDefault(); setter(false); el.classList.remove('pressed'); };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
+    }
+    bindHold(document.getElementById('btnUp'), (v) => { isUpHeld = v; });
+    bindHold(document.getElementById('btnDown'), (v) => { isDownHeld = v; });
+
+    // Virtual Analog Joystick Kiri
+    function resetJoy() {
+      joy.pointerId = null;
+      joy.x = 0;
+      joy.y = 0;
+      const half = (joyZone.clientWidth - joyKnob.clientWidth) / 2;
+      joyKnob.style.left = `${half}px`;
+      joyKnob.style.top = `${half}px`;
+    }
+    joyZone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      joyZone.setPointerCapture(e.pointerId);
+      joy.pointerId = e.pointerId;
+      const r = joyZone.getBoundingClientRect();
+      joy.originX = r.left + r.width / 2;
+      joy.originY = r.top + r.height / 2;
+    });
+    joyZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joy.pointerId) return;
+      const maxR = joyZone.clientWidth * 0.36;
+      let dx = e.clientX - joy.originX;
+      let dy = e.clientY - joy.originY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joy.x = dx / maxR;
+      joy.y = dy / maxR;
+      const center = (joyZone.clientWidth - joyKnob.clientWidth) / 2;
+      joyKnob.style.left = `${center + dx}px`;
+      joyKnob.style.top = `${center + dy}px`;
+    });
+    joyZone.addEventListener('pointerup', (e) => { if (e.pointerId === joy.pointerId) resetJoy(); });
+    joyZone.addEventListener('pointercancel', (e) => { if (e.pointerId === joy.pointerId) resetJoy(); });
+
+    // Touch / Mouse Look di layar kanan
+    lookZone.addEventListener('pointerdown', (e) => {
+      if (drawer.classList.contains('open')) return;
+      look.pointerId = e.pointerId;
+      look.lastX = e.clientX;
+      look.lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== look.pointerId) return;
+      const dx = e.clientX - look.lastX;
+      const dy = e.clientY - look.lastY;
+      look.lastX = e.clientX;
+      look.lastY = e.clientY;
+      const sens = 0.0052;
+      yaw -= dx * sens;
+      pitch -= dy * sens;
+      applyRot();
+    });
+    window.addEventListener('pointerup', (e) => { if (e.pointerId === look.pointerId) look.pointerId = null; });
+    window.addEventListener('pointercancel', (e) => { if (e.pointerId === look.pointerId) look.pointerId = null; });
+
+    // Keyboard controls (Desktop / Emulator)
+    window.addEventListener('keydown', (e) => keys.add(e.code));
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    function renderRoomButtons(def) {
+      roomListEl.innerHTML = '';
+      for (const r of def.rooms || []) {
+        const btn = document.createElement('button');
+        btn.className = 'drawer-btn';
+        btn.textContent = r.label;
+        btn.onclick = () => {
+          const y = flyEnabled ? 6.5 : 1.7;
+          teleport(r.x, y, r.z + (flyEnabled ? 6 : 0), yaw, flyEnabled ? -0.18 : 0);
+          drawer.classList.remove('open');
+        };
+        roomListEl.appendChild(btn);
+      }
+    }
+
+    async function switchMap(mapId) {
+      loadingOverlay.classList.remove('hidden');
+      progressFill.style.width = '5%';
+      loadingText.textContent = `Memuat ${mapId === 'floor_1' ? 'Lantai 1 — The Sunken Vault' : 'Map 01 — Spawn Hub'}...`;
+
+      document.getElementById('btnMapHub').classList.toggle('active', mapId === 'spawn_hub');
+      document.getElementById('btnMapFloor1').classList.toggle('active', mapId === 'floor_1');
+
+      const { def } = await scene3d.loadMap(mapId, (done, total, name) => {
+        progressFill.style.width = `${Math.round((done / Math.max(1, total)) * 100)}%`;
+        loadingText.textContent = `Memuat aset (${done}/${total}): ${name}`;
+      });
+
+      mapBadge.textContent = mapId === 'floor_1' ? 'LT.1 VAULT' : 'SPAWN HUB';
+      renderRoomButtons(def);
+      const sp = def.spawnPoint || { x: 0, y: 2.2, z: 12 };
+      teleport(sp.x, flyEnabled ? 3.2 : 1.7, sp.z, 0, -0.06);
+      updateModeHud();
+      loadingOverlay.classList.add('hidden');
+      drawer.classList.remove('open');
+
+      // Tampilkan prompt 1-tap Fullscreen Landscape jika belum fullscreen
+      if (!document.fullscreenElement) {
+        fsBanner.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('btnMapHub').onclick = () => switchMap('spawn_hub');
+    document.getElementById('btnMapFloor1').onclick = () => switchMap('floor_1');
+
+    // Main loop — pergerakan smooth ala Minecraft Fly (noclip bebas tembus dinding/lantai!)
+    const fwd = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    let lastTime = performance.now();
+    let fpsAccum = 0;
+    let fpsFrames = 0;
+    let fps = 60;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const sprint = keys.has('ShiftLeft') ? 1.9 : 1;
+      const baseSpeed = (flyEnabled ? 14 : 9.5) * speedMult * sprint;
+
+      // Arah gerak berdasarkan arah pandang (termasuk pitch saat FLY agar feel seperti Minecraft!)
+      scene3d.camera.getWorldDirection(fwd);
+      if (!flyEnabled || topDownActive) fwd.y = 0;
+      if (fwd.lengthSq() > 0.0001) fwd.normalize();
+      right.crossVectors(fwd, up).normalize();
+
+      // Input gabungan: Analog Touchscreen + WASD Keyboard
+      let moveF = -joy.y;
+      let moveR = joy.x;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) moveF += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) moveF -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) moveR += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) moveR -= 1;
+
+      if (Math.abs(moveF) > 0.01) scene3d.camera.position.addScaledVector(fwd, moveF * baseSpeed * dt);
+      if (Math.abs(moveR) > 0.01) scene3d.camera.position.addScaledVector(right, moveR * baseSpeed * dt);
+
+      // Naik / Turun (Minecraft Creative Fly)
+      if (flyEnabled) {
+        let moveY = 0;
+        if (isUpHeld || keys.has('Space') || keys.has('KeyE')) moveY += 1;
+        if (isDownHeld || keys.has('KeyQ') || keys.has('ControlLeft')) moveY -= 1;
+        if (moveY !== 0) {
+          scene3d.camera.position.y += moveY * baseSpeed * 0.85 * dt;
+        }
+      } else {
+        scene3d.camera.position.y = 1.7;
+      }
+
+      fpsAccum += dt;
+      fpsFrames += 1;
+      if (fpsAccum >= 0.4) {
+        fps = Math.round(fpsFrames / fpsAccum);
+        fpsAccum = 0;
+        fpsFrames = 0;
+        const p = scene3d.camera.position;
+        coordsHud.textContent = `${p.x.toFixed(0)}, ${p.y.toFixed(1)}, ${p.z.toFixed(0)} • ${fps} FPS`;
+      }
+
+      scene3d.render(dt, now / 1000);
+    }
+
+    switchMap('spawn_hub');
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

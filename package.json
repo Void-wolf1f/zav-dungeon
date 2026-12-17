@@ -1,0 +1,16 @@
+{
+  "name": "zav-live-dungeon",
+  "version": "1.8.0",
+  "appVersion": "V1.8.0.9",
+  "description": "ZAV LIVE DUNGEON - Multiplayer 3D Dungeon & TikTok Live Studio",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "three": "^0.160.0",
+    "tiktok-live-connector": "^1.2.3",
+    "ws": "^8.17.0"
+  }
+}

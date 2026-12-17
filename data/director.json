@@ -1,0 +1,22 @@
+{
+  "enabled": true,
+  "mode": "auto",
+  "viewDistance": 130,
+  "followDistance": 9.5,
+  "cameraHeight": 5.2,
+  "transitionSpeed": 3.2,
+  "minFocusDurationSec": 6,
+  "switchCooldownSec": 3.5,
+  "momentumSensitivity": 1,
+  "prioritizeHumans": true,
+  "weights": {
+    "boss": 150,
+    "combat": 65,
+    "lowHp": 75,
+    "skill": 60,
+    "kill": 50,
+    "party": 42,
+    "npc": 36,
+    "explore": 18
+  }
+}

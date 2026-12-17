@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ZAV LIVE DUNGEON — V1.8.0.1</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #141b27;
+      --border: #263142;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #facc15;
+      --green: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100vw; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; touch-action: none; }
+    #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #lookZone { position: fixed; top: 0; right: 0; width: 60vw; height: 100%; z-index: 4; touch-action: none; }
+
+    /* Auth Login / Daftar Overlay */
+    .join-overlay { position: fixed; inset: 0; background: rgba(9, 12, 19, 0.94); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 50; }
+    .join-card { width: 100%; max-width: 370px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 11px; }
+    .join-card h1 { font-size: 19px; font-weight: 800; letter-spacing: 0.03em; }
+    .join-card p { font-size: 12px; color: var(--muted); }
+    .join-card input, .join-card button { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; outline: none; user-select: text; -webkit-user-select: text; }
+    .join-card button { background: var(--accent); color: #061018; font-weight: 800; border: none; cursor: pointer; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #0a0d14; padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+    .auth-tabs button { background: transparent; color: var(--muted); padding: 8px; font-weight: 700; }
+    .auth-tabs button.active { background: var(--accent); color: #061018; }
+    .auth-panel { display: none; flex-direction: column; gap: 9px; }
+    .auth-panel.active { display: flex; }
+    .auth-label { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: -4px; }
+    .ss-note { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.55); color: #fde68a; border-radius: 8px; padding: 9px 11px; font-size: 11.5px; line-height: 1.45; }
+    .err { color: #fca5a5; font-size: 12px; min-height: 16px; }
+    .ok-msg { color: #86efac; font-size: 12px; min-height: 16px; }
+
+    /* Top HUD */
+    .hud-top { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 15; }
+    .hud-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+    .pill { background: rgba(11, 16, 26, 0.8); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.16); border-radius: 9px; padding: 6px 10px; font-size: 11px; font-weight: 700; pointer-events: auto; }
+    .hp-wrap { min-width: 175px; }
+    .hp-bar { height: 7px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+    .hp-fill { height: 100%; width: 100%; background: var(--green); transition: width 0.15s; }
+    .hud-btn { cursor: pointer; background: rgba(30, 41, 59, 0.88); color: #fff; border: 1px solid rgba(255,255,255,0.22); border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 700; pointer-events: auto; }
+    .hud-btn.gold { background: rgba(245, 158, 11, 0.88); color: #1a1102; border-color: #fde68a; }
+    .hud-btn.green { background: rgba(34, 197, 94, 0.88); color: #052e16; border-color: #86efac; }
+
+    /* Boss & Target Monster HP Bars */
+    .bar-card { display: none; margin: 0 auto; width: min(360px, 92vw); background: rgba(11, 16, 26, 0.88); border: 1px solid rgba(239, 68, 68, 0.65); border-radius: 9px; padding: 6px 10px; }
+    .bar-card.active { display: block; }
+    .bar-card.monster { border-color: rgba(250, 204, 21, 0.55); width: min(260px, 80vw); }
+    .bar-card .hp-fill { background: var(--danger); }
+    .bar-card.monster .hp-fill { background: var(--gold); }
+
+    /* Toast notification */
+    .toast { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.92); border: 1px solid var(--accent); color: #e0f2fe; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; z-index: 40; display: none; max-width: 90vw; text-align: center; }
+    .toast.active { display: block; }
+
+    /* Analog Joystick Kiri */
+    #joyZone { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 124px; height: 124px; border-radius: 50%; background: rgba(15,23,42,0.42); border: 2px solid rgba(255,255,255,0.28); z-index: 14; touch-action: none; }
+    #joyKnob { position: absolute; width: 50px; height: 50px; border-radius: 50%; left: 37px; top: 37px; background: radial-gradient(circle at 35% 35%, #fff, rgba(56,189,248,0.85)); pointer-events: none; }
+
+    /* ML-Style Action Pad Kanan Bawah */
+    .ml-pad { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 200px; height: 175px; z-index: 14; pointer-events: none; }
+    .ml-btn { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,0.38); background: rgba(15, 23, 42, 0.8); color: #fff; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; pointer-events: auto; touch-action: none; }
+    .ml-btn:active { transform: scale(0.93); }
+    .ml-btn.cd { opacity: 0.45; }
+    .ml-atk { right: 0; bottom: 0; width: 78px; height: 78px; background: rgba(239, 68, 68, 0.86); font-size: 13px; border-color: #fca5a5; }
+    .ml-s1 { right: 90px; bottom: 6px; width: 52px; height: 52px; background: rgba(56, 189, 248, 0.82); font-size: 11px; }
+    .ml-s2 { right: 72px; bottom: 72px; width: 52px; height: 52px; background: rgba(168, 85, 247, 0.82); font-size: 11px; }
+    .ml-ult { right: 8px; bottom: 92px; width: 56px; height: 56px; background: rgba(245, 158, 11, 0.86); color: #1a1102; font-size: 11px; border-color: #fef08a; }
+    .ml-loot { right: 148px; bottom: 10px; width: 48px; height: 48px; background: rgba(34, 197, 94, 0.86); color: #052e16; font-size: 10px; }
+
+    /* Modal Shop & Inventory */
+    .modal-bg { position: fixed; inset: 0; background: rgba(5, 8, 14, 0.82); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 45; }
+    .modal-bg.open { display: flex; }
+    .modal { width: min(560px, 96vw); max-height: 86vh; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; }
+    .modal-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .modal-tabs button { padding: 8px 6px; font-size: 11.5px; font-weight: 700; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); cursor: pointer; }
+    .modal-tabs button.active { background: var(--accent); color: #061018; border-color: var(--accent); }
+    .modal-body { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 4px; max-height: 56vh; }
+    .item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(11,15,23,0.85); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+    .item-info { flex: 1; min-width: 0; }
+    .item-title { font-size: 12.5px; font-weight: 700; }
+    .item-desc { font-size: 10.5px; color: var(--muted); }
+    .item-act { display: flex; gap: 5px; flex-shrink: 0; }
+    .item-act button { padding: 5px 9px; font-size: 11px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer; background: var(--accent); color: #061018; }
+    .item-act button.sell { background: var(--gold); color: #1a1102; }
+    .item-act button.equip { background: #a855f7; color: #fff; }
+
+    /* Portrait -> Landscape Rotate Overlay */
+    #rotatePrompt { position: fixed; inset: 0; background: rgba(6, 10, 18, 0.96); z-index: 120; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+    #rotatePrompt .rot-icon { font-size: 46px; animation: rotTilt 1.6s ease-in-out infinite; }
+    @keyframes rotTilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } }
+    #rotatePrompt h2 { font-size: 18px; font-weight: 800; color: var(--gold); }
+    #rotatePrompt p { font-size: 13px; color: var(--muted); max-width: 280px; line-height: 1.45; }
+    #rotatePrompt button { padding: 10px 18px; border-radius: 10px; border: none; background: var(--accent); color: #061018; font-weight: 800; font-size: 13px; cursor: pointer; }
+    @media (orientation: portrait) {
+      #rotatePrompt { display: flex; }
+    }
+
+    /* Separate Drone Stealth HUD & Controls */
+    body.drone-mode .player-only { display: none !important; }
+    #droneHud { display: none; position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; justify-content: space-between; align-items: flex-start; gap: 8px; z-index: 16; pointer-events: none; }
+    body.drone-mode #droneHud { display: flex; }
+    #droneControls { display: none; position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 16; flex-direction: column; gap: 8px; align-items: flex-end; }
+    body.drone-mode #droneControls { display: flex; }
+    .drone-btn { padding: 11px 16px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.55); background: rgba(15, 23, 42, 0.85); color: #e0f2fe; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: none; }
+    .drone-btn.active { background: var(--accent); color: #061018; }
+    .drone-row { display: flex; gap: 6px; }
+
+    /* Skill Cooldown Visuals */
+    .ml-btn { overflow: hidden; }
+    .ml-btn .cd-overlay { position: absolute; inset: 0; background: rgba(5, 8, 16, 0.78); display: none; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: #fde68a; border-radius: 50%; }
+    .ml-btn.on-cd .cd-overlay { display: flex; }
+    .ml-btn.on-cd { opacity: 0.72; border-color: rgba(148,163,184,0.45); }
+    .ml-btn.ready-flash { box-shadow: 0 0 14px rgba(34,197,94,0.9); border-color: #86efac; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="lookZone"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- PORTRAIT ROTATE NOTICE -->
+  <div id="rotatePrompt">
+    <div class="rot-icon">📱</div>
+    <h2>Miringkan Layar ke Landscape</h2>
+    <p>ZAV Live Dungeon didesain untuk tampilan <strong>Landscape Fullscreen</strong> agar pergerakan, tombol skill, dan visual 3D lega.</p>
+    <button id="forceLandscapeBtn" type="button">Masuk Fullscreen Landscape</button>
+  </div>
+
+  <!-- DRONE STEALTH HUD (ONLY WHEN ?role=drone) -->
+  <div id="droneHud">
+    <div class="pill" style="border-color:rgba(56,189,248,0.6)">
+      <div style="color:#38bdf8;font-size:12px">🛸 DRONE STEALTH • NOCLIP FLY</div>
+      <div id="dronePosText" style="font-size:10px;color:#cbd5e1;margin-top:2px">Pos: 0, 10, 18 • Tidak terlihat pemain</div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto">
+      <button id="droneMapTefernBtn" class="hud-btn">Tefern</button>
+      <button id="droneMapFloor1Btn" class="hud-btn gold">Lt.1 Vault</button>
+      <button id="droneGfxBtn" class="hud-btn">Grafis</button>
+      <button id="droneFsBtn" class="hud-btn green">Full</button>
+    </div>
+  </div>
+  <div id="droneControls">
+    <button id="droneUpBtn" class="drone-btn" type="button">▲ NAIK</button>
+    <button id="droneDownBtn" class="drone-btn" type="button">▼ TURUN</button>
+    <div class="drone-row">
+      <button class="drone-btn active" data-drone-spd="1" type="button">1x</button>
+      <button class="drone-btn" data-drone-spd="2" type="button">2x</button>
+      <button class="drone-btn" data-drone-spd="3" type="button">3x</button>
+    </div>
+  </div>
+
+  <!-- LOGIN & DAFTAR -->
+  <div id="joinOverlay" class="join-overlay">
+    <div class="join-card">
+      <h1>ZAV LIVE DUNGEON</h1>
+      <p>Masuk atau daftar akun untuk menyimpan progres karakter & Stored Inventory.</p>
+      <div class="auth-tabs">
+        <button id="tabLoginBtn" type="button" class="active">Login</button>
+        <button id="tabRegisterBtn" type="button">Daftar</button>
+      </div>
+      <div id="loginPanel" class="auth-panel active">
+        <label class="auth-label" for="loginUsernameInput">ID / Username</label>
+        <input id="loginUsernameInput" type="text" placeholder="Username (min. 6 karakter)" maxlength="24" />
+        <label class="auth-label" for="loginPasswordInput">Password</label>
+        <input id="loginPasswordInput" type="password" placeholder="Password (min. 6 karakter)" />
+        <label class="auth-label" for="codeInput">Room Code (opsional)</label>
+        <input id="codeInput" type="text" placeholder="Default: ZAV3D" maxlength="12" />
+        <button id="joinBtn" type="button">Login & Masuk Tefern</button>
+      </div>
+      <div id="registerPanel" class="auth-panel">
+        <label class="auth-label" for="regUsernameInput">Username Baru</label>
+        <input id="regUsernameInput" type="text" placeholder="Username unik (min. 6 karakter)" maxlength="24" />
+        <label class="auth-label" for="regPasswordInput">Password Baru</label>
+        <input id="regPasswordInput" type="password" placeholder="Password (min. 6 karakter)" />
+        <div class="ss-note"><strong>⚠️ WAJIB SCREENSHOT (SS)!</strong><br />Simpan Username & Password sebelum klik Daftar. Tidak bisa diubah atau di-reset.</div>
+        <button id="registerBtn" type="button">Daftar Akun Baru</button>
+      </div>
+      <div id="joinOk" class="ok-msg"></div>
+      <div id="joinErr" class="err"></div>
+    </div>
+  </div>
+
+  <!-- GAME HUD -->
+  <div class="hud-top player-only">
+    <div class="hud-row">
+      <div class="pill hp-wrap">
+        <div style="display:flex;justify-content:space-between;gap:8px">
+          <span id="playerNameHud">HERO</span>
+          <span id="hpText">150/150 HP</span>
+        </div>
+        <div class="hp-bar"><div id="hpFill" class="hp-fill"></div></div>
+        <div style="font-size:10px;color:#cbd5e1;margin-top:3px" id="statsLine">ATK 30 • DEF 0% • 120 Koin</div>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        <div class="pill" id="partyBadge">Party -</div>
+        <div class="pill" id="mapBadge">TEFERN (SAFE)</div>
+        <button id="camToggleBtn" class="hud-btn">TPP</button>
+        <button id="lockOnBtn" class="hud-btn" type="button">LOCK</button>
+        <button id="portalBtn" class="hud-btn gold">Masuk Lt.1</button>
+        <button id="openBagBtn" class="hud-btn green">Shop / Tas</button>
+        <button id="openGfxBtn" class="hud-btn">Grafis</button>
+      </div>
+    </div>
+
+    <div id="bossHud" class="bar-card">
+      <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800">
+        <span id="bossName">BOSS</span>
+        <span id="bossHpText">0/0</span>
+      </div>
+      <div class="hp-bar"><div id="bossHpFill" class="hp-fill"></div></div>
+      <div id="bossPhase" style="font-size:10px;color:#fde68a;margin-top:2px">Phase 1</div>
+    </div>
+
+    <div id="monsterHud" class="bar-card monster">
+      <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800">
+        <span id="monName">Monster</span>
+        <span id="monHpText">0/0</span>
+      </div>
+      <div class="hp-bar"><div id="monHpFill" class="hp-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- ANALOG KIRI -->
+  <div id="joyZone"><div id="joyKnob"></div></div>
+
+  <!-- ML-STYLE ACTION PAD -->
+  <div class="ml-pad player-only">
+    <button id="btnLoot" class="ml-btn ml-loot" type="button">LOOT</button>
+    <button id="btnS1" class="ml-btn ml-s1" type="button">S1<span class="cd-overlay" id="cdS1"></span></button>
+    <button id="btnS2" class="ml-btn ml-s2" type="button">S2<span class="cd-overlay" id="cdS2"></span></button>
+    <button id="btnUlt" class="ml-btn ml-ult" type="button">ULTY<span class="cd-overlay" id="cdUlt"></span></button>
+    <button id="btnAtk" class="ml-btn ml-atk" type="button">ATK</button>
+  </div>
+
+  <!-- SHOP & INVENTORY MODAL -->
+  <div id="bagModal" class="modal-bg">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong style="font-size:14px">Tefern Shop & Inventory</strong>
+          <div id="modalCoins" style="font-size:11px;color:var(--gold)">Koin: 0</div>
+        </div>
+        <button id="closeBagBtn" class="hud-btn">Tutup</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tabShop" class="active" type="button">Beli Shop</button>
+        <button id="tabStored" type="button">Stored (Aman)</button>
+        <button id="tabDungeon" type="button">Dungeon (Risiko)</button>
+      </div>
+      <div id="depositWrap" style="display:none">
+        <button id="depositAllBtn" class="hud-btn green" style="width:100%;padding:8px">Simpan Semua Loot ke Tefern (Aman)</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+
+  <!-- GRAPHICS SETTINGS MODAL -->
+  <div id="gfxModal" class="modal-bg">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong style="font-size:14px">Pengaturan Grafis & Performa</strong>
+          <div id="gfxTelemetry" style="font-size:11px;color:var(--accent)">FPS -- • DC -- • Tri -- • Ent --</div>
+        </div>
+        <button id="closeGfxBtn" class="hud-btn">Tutup</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px">
+        <button class="hud-btn" data-gfx-mode="auto">Auto</button>
+        <button class="hud-btn" data-gfx-mode="low">Low</button>
+        <button class="hud-btn" data-gfx-mode="medium">Med</button>
+        <button class="hud-btn" data-gfx-mode="high">High</button>
+        <button class="hud-btn" data-gfx-mode="custom">Custom</button>
+      </div>
+      <label style="display:flex;align-items:center;justify-content:space-between;background:rgba(11,15,23,0.85);padding:9px 11px;border-radius:8px;border:1px solid var(--border);font-size:12px;font-weight:700">
+        <span>Performance Mode (Hemat RAM & GPU)</span>
+        <input id="gfxPerfToggle" type="checkbox" style="width:18px;height:18px" />
+      </label>
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700">
+        <span>FPS Limiter</span>
+        <div style="display:flex;gap:5px">
+          <button class="hud-btn" data-fps-cap="30">30</button>
+          <button class="hud-btn" data-fps-cap="45">45</button>
+          <button class="hud-btn" data-fps-cap="60">60</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:11.5px;color:var(--muted)">
+        <label style="display:flex;justify-content:space-between;align-items:center">Cull Distance: <strong id="valCullDist">62m</strong><input id="gfxCullRange" type="range" min="24" max="140" value="62" style="width:52%" /></label>
+        <label style="display:flex;justify-content:space-between;align-items:center">Pixel Ratio: <strong id="valPixelRatio">1.0x</strong><input id="gfxRatioRange" type="range" min="50" max="175" step="25" value="100" style="width:52%" /></label>
+        <label style="display:flex;justify-content:space-between;align-items:center">Point Lights: <strong id="valLights">4</strong><input id="gfxLightsRange" type="range" min="0" max="12" value="4" style="width:52%" /></label>
+        <div style="display:flex;gap:14px">
+          <label style="display:flex;align-items:center;gap:6px"><input id="gfxFogToggle" type="checkbox" checked /> Fog</label>
+          <label style="display:flex;align-items:center;gap:6px"><input id="gfxShadowToggle" type="checkbox" /> Shadow</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { ArenaScene3D } from '/js/scene3d.js';
+    import { loadGraphicsSettings, saveGraphicsSettings, resolveSettings } from '/js/graphicsSettings.js';
+    import { resolveClientCollision } from '/js/dungeonBlueprint.js';
+
+    const canvas = document.getElementById('gameCanvas');
+    const urlParams = new URLSearchParams(location.search);
+    const paramRole = urlParams.get('role'); // 'admin' | 'drone' | null
+    const paramAuto = urlParams.get('auto') === '1';
+    const isDroneMode = paramRole === 'drone';
+    if (isDroneMode) document.body.classList.add('drone-mode');
+
+    const scene3d = new ArenaScene3D(canvas, { isFps: false, isDroneMode, cameraMode: 'tpp', initialMap: 'spawn_hub' });
+    window.addEventListener('resize', () => scene3d.resize());
+
+    async function enterLandscapeFullscreen() {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch {}
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
+        }
+      } catch {}
+      setTimeout(() => scene3d.resize(), 180);
+    }
+    document.getElementById('forceLandscapeBtn').onclick = enterLandscapeFullscreen;
+    document.getElementById('droneFsBtn').onclick = enterLandscapeFullscreen;
+
+    const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${wsProto}//${location.host}`);
+    if (paramRole === 'admin' || paramRole === 'drone') {
+      document.getElementById('joinOverlay').style.display = 'none';
+    }
+    ws.onopen = () => {
+      if ((paramRole === 'admin' || paramRole === 'drone') && (paramAuto || true)) {
+        ws.send(JSON.stringify({
+          type: 'join',
+          name: paramRole === 'drone' ? 'ADMIN-DRONE' : 'ADMIN-TEST',
+          role: paramRole,
+          roomCode: urlParams.get('code') || '',
+          adminKey: urlParams.get('key') || ''
+        }));
+      }
+    };
+
+    let myId = null;
+    let myPlayer = null;
+    let latestDungeon = null;
+    let activeTab = 'shop';
+    let pos = { x: -4, y: 1.7, z: 12 };
+    let yaw = 0;
+    let pitch = -0.22;
+    let droneSpeedMult = 1;
+    let droneUpHeld = false;
+    let droneDownHeld = false;
+    let camMode = 'tpp';
+    let lastMoveSent = 0;
+    const keys = new Set();
+    const cooldowns = { atk: 0, s1: 0, s2: 0, ult: 0 };
+
+
+    const cdPrevActive = { s1: false, s2: false, ult: false };
+    function syncServerCooldowns(cdObj) {
+      if (!cdObj) return;
+      const now = Date.now();
+      for (const k of ['atk', 's1', 's2', 'ult']) {
+        if (Number.isFinite(Number(cdObj[k]))) {
+          cooldowns[k] = now + Math.max(0, Number(cdObj[k]));
+        }
+      }
+    }
+    function renderCooldownUI() {
+      const now = Date.now();
+      const map = [['s1', 'btnS1', 'cdS1'], ['s2', 'btnS2', 'cdS2'], ['ult', 'btnUlt', 'cdUlt']];
+      for (const [key, btnId, ovId] of map) {
+        const btn = document.getElementById(btnId);
+        const ov = document.getElementById(ovId);
+        if (!btn || !ov) continue;
+        const rem = (cooldowns[key] || 0) - now;
+        if (rem > 50) {
+          btn.classList.add('on-cd');
+          ov.textContent = (rem / 1000).toFixed(1) + 's';
+          cdPrevActive[key] = true;
+        } else {
+          btn.classList.remove('on-cd');
+          ov.textContent = '';
+          if (cdPrevActive[key]) {
+            cdPrevActive[key] = false;
+            btn.classList.add('ready-flash');
+            setTimeout(() => btn.classList.remove('ready-flash'), 650);
+          }
+        }
+      }
+    }
+
+    // Toast helper
+    let toastTimer = null;
+    function showToast(msg, ms = 2200) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('active');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('active'), ms);
+    }
+
+    // Auth Tabs
+    function switchAuthTab(mode) {
+      const isLogin = mode === 'login';
+      document.getElementById('tabLoginBtn').classList.toggle('active', isLogin);
+      document.getElementById('tabRegisterBtn').classList.toggle('active', !isLogin);
+      document.getElementById('loginPanel').classList.toggle('active', isLogin);
+      document.getElementById('registerPanel').classList.toggle('active', !isLogin);
+      document.getElementById('joinErr').textContent = '';
+      document.getElementById('joinOk').textContent = '';
+    }
+    document.getElementById('tabLoginBtn').onclick = () => switchAuthTab('login');
+    document.getElementById('tabRegisterBtn').onclick = () => switchAuthTab('register');
+
+    document.getElementById('registerBtn').onclick = async () => {
+      const err = document.getElementById('joinErr');
+      const ok = document.getElementById('joinOk');
+      err.textContent = ''; ok.textContent = '';
+      const username = document.getElementById('regUsernameInput').value.trim();
+      const password = document.getElementById('regPasswordInput').value;
+      if (username.length < 6 || password.length < 6) {
+        err.textContent = 'Username dan Password minimal 6 karakter!';
+        return;
+      }
+      const res = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { err.textContent = data.message || 'Gagal daftar.'; return; }
+      document.getElementById('loginUsernameInput').value = username;
+      document.getElementById('loginPasswordInput').value = password;
+      switchAuthTab('login');
+      ok.textContent = `Akun "${data.account.username}" dibuat! Jangan lupa SS Username & Password, lalu klik Login.`;
+    };
+
+    document.getElementById('joinBtn').onclick = () => {
+      const err = document.getElementById('joinErr');
+      err.textContent = '';
+      const username = document.getElementById('loginUsernameInput').value.trim();
+      const password = document.getElementById('loginPasswordInput').value;
+      const roomCode = document.getElementById('codeInput').value.trim();
+      if (username.length < 6 || password.length < 6) {
+        err.textContent = 'ID/Username dan Password minimal 6 karakter!';
+        return;
+      }
+      enterLandscapeFullscreen();
+      ws.send(JSON.stringify({ type: 'join', username, password, roomCode, role: 'hero' }));
+    };
+
+    // UI Sync
+    function updateHud() {
+      if (!myPlayer) return;
+      document.getElementById('playerNameHud').textContent = myPlayer.name || 'HERO';
+      const hp = Math.max(0, Math.round(myPlayer.hp || 0));
+      const maxHp = Math.max(1, Math.round(myPlayer.maxHp || 150));
+      document.getElementById('hpText').textContent = `${hp}/${maxHp} HP`;
+      document.getElementById('hpFill').style.width = `${Math.min(100, (hp / maxHp) * 100)}%`;
+      document.getElementById('statsLine').textContent = `ATK ${myPlayer.atk || 30} • DEF ${myPlayer.defPct || 0}% • ${myPlayer.coins || 0} Koin`;
+      document.getElementById('partyBadge').textContent = myPlayer.partyId ? myPlayer.partyId.replace('_', ' ').toUpperCase() : 'NO PARTY';
+      const inDungeon = myPlayer.mapId === 'floor_1';
+      document.getElementById('mapBadge').textContent = inDungeon ? 'LT.1 VAULT' : 'TEFERN (SAFE)';
+      document.getElementById('portalBtn').textContent = inDungeon ? 'Ke Tefern' : 'Masuk Lt.1';
+      document.getElementById('modalCoins').textContent = `Koin: ${myPlayer.coins || 0} • ${inDungeon ? 'Kembali ke Tefern untuk transaksi Shop/Simpan' : 'Safe Zone Tefern Aktif'}`;
+
+      // Boss HUD
+      const boss = latestDungeon?.activeBoss;
+      const bossHud = document.getElementById('bossHud');
+      if (boss) {
+        bossHud.classList.add('active');
+        document.getElementById('bossName').textContent = `${boss.name} (${boss.partyId})`;
+        document.getElementById('bossHpText').textContent = `${boss.hp}/${boss.maxHp}`;
+        document.getElementById('bossHpFill').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+        document.getElementById('bossPhase').textContent = boss.phaseName + (boss.telegraphPos ? ' • ⚠️ AWAS AoE!' : '');
+      } else {
+        bossHud.classList.remove('active');
+      }
+
+      // Target nearest monster HP bar
+      const monHud = document.getElementById('monsterHud');
+      const mons = inDungeon && latestDungeon?.monsters ? latestDungeon.monsters : [];
+      let nearest = null, bestD = 14;
+      for (const m of mons) {
+        const d = Math.hypot(m.x - pos.x, m.z - pos.z);
+        if (d < bestD) { bestD = d; nearest = m; }
+      }
+      if (nearest) {
+        monHud.classList.add('active');
+        document.getElementById('monName').textContent = nearest.name;
+        document.getElementById('monHpText').textContent = `${nearest.hp}/${nearest.maxHp}`;
+        document.getElementById('monHpFill').style.width = `${Math.max(0, (nearest.hp / nearest.maxHp) * 100)}%`;
+      } else {
+        monHud.classList.remove('active');
+      }
+    }
+
+    function renderModal() {
+      const body = document.getElementById('modalBody');
+      const depWrap = document.getElementById('depositWrap');
+      depWrap.style.display = activeTab === 'dungeon' ? 'block' : 'none';
+      body.innerHTML = '';
+      if (!myPlayer || !latestDungeon) return;
+
+      const cat = latestDungeon.catalog || {};
+      if (activeTab === 'shop') {
+        const items = latestDungeon.shopItems || [];
+        items.forEach((it) => {
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          row.innerHTML = `<div class="item-info"><div class="item-title">${it.name} <span style="color:#facc15;font-size:10px">[${it.rarity}]</span></div><div class="item-desc">${it.desc}</div></div><div class="item-act"><button data-buy="${it.id}">Beli ${it.buyPrice}</button></div>`;
+          row.querySelector('button').onclick = () => ws.send(JSON.stringify({ type: 'dungeon_buy', itemId: it.id, qty: 1 }));
+          body.appendChild(row);
+        });
+      } else {
+        const list = activeTab === 'stored' ? (myPlayer.storedInventory || []) : (myPlayer.dungeonInventory || []);
+        if (list.length === 0) {
+          body.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:12px;text-align:center">Kosong.</div>';
+          return;
+        }
+        list.forEach((entry) => {
+          const it = cat[entry.itemId] || { id: entry.itemId, name: entry.itemId, desc: '', type: 'loot', sellPrice: 0 };
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          const btns = [];
+          if (activeTab === 'stored' && it.slot) btns.push(`<button class="equip" data-eq="${it.id}">Equip</button>`);
+          if (it.type === 'consumable') btns.push(`<button data-use="${it.id}">Pakai</button>`);
+          if (it.sellPrice > 0) btns.push(`<button class="sell" data-sell="${it.id}">Jual ${it.sellPrice}</button>`);
+          row.innerHTML = `<div class="item-info"><div class="item-title">${it.name} ×${entry.qty}</div><div class="item-desc">${it.desc}</div></div><div class="item-act">${btns.join('')}</div>`;
+          const eqBtn = row.querySelector('[data-eq]');
+          if (eqBtn) eqBtn.onclick = () => ws.send(JSON.stringify({ type: 'dungeon_equip', itemId: it.id }));
+          const useBtn = row.querySelector('[data-use]');
+          if (useBtn) useBtn.onclick = () => ws.send(JSON.stringify({ type: 'dungeon_use', itemId: it.id }));
+          const sellBtn = row.querySelector('[data-sell]');
+          if (sellBtn) sellBtn.onclick = () => ws.send(JSON.stringify({ type: 'dungeon_sell', itemId: it.id, qty: 1, source: activeTab }));
+          body.appendChild(row);
+        });
+      }
+    }
+
+    // Modal controls
+    document.getElementById('openBagBtn').onclick = () => {
+      document.getElementById('bagModal').classList.add('open');
+      ws.send(JSON.stringify({ type: 'dungeon_sync' }));
+      renderModal();
+    };
+    document.getElementById('closeBagBtn').onclick = () => document.getElementById('bagModal').classList.remove('open');
+    document.getElementById('tabShop').onclick = () => { activeTab = 'shop'; ['tabShop','tabStored','tabDungeon'].forEach(id=>document.getElementById(id).classList.toggle('active', id==='tabShop')); renderModal(); };
+    document.getElementById('tabStored').onclick = () => { activeTab = 'stored'; ['tabShop','tabStored','tabDungeon'].forEach(id=>document.getElementById(id).classList.toggle('active', id==='tabStored')); renderModal(); };
+    document.getElementById('tabDungeon').onclick = () => { activeTab = 'dungeon'; ['tabShop','tabStored','tabDungeon'].forEach(id=>document.getElementById(id).classList.toggle('active', id==='tabDungeon')); renderModal(); };
+    document.getElementById('depositAllBtn').onclick = () => ws.send(JSON.stringify({ type: 'dungeon_deposit' }));
+
+    // Camera TPP <-> FPP Toggle
+    document.getElementById('camToggleBtn').onclick = () => {
+      camMode = camMode === 'tpp' ? 'fpp' : 'tpp';
+      scene3d.setCameraMode(camMode);
+      document.getElementById('camToggleBtn').textContent = camMode.toUpperCase();
+    };
+    document.getElementById('lockOnBtn').onclick = () => {
+      const targetId = scene3d.toggleLockOn();
+      const btn = document.getElementById('lockOnBtn');
+      if (targetId) {
+        btn.textContent = 'LOCKED';
+        btn.classList.add('gold');
+        showToast('Kamera Lock-On aktif ke monster terdekat!');
+      } else {
+        btn.textContent = 'LOCK';
+        btn.classList.remove('gold');
+        showToast('Kamera Lock-On dimatikan.');
+      }
+    };
+
+    // Portal Tefern <-> Lantai 1
+    document.getElementById('portalBtn').onclick = async () => {
+      if (!myPlayer) return;
+      const target = myPlayer.mapId === 'floor_1' ? 'spawn_hub' : 'floor_1';
+      ws.send(JSON.stringify({ type: 'dungeon_portal', targetMap: target }));
+      await scene3d.loadMap(target);
+      if (target === 'floor_1') { pos.x = -32; pos.z = -64; } else { pos.x = -4; pos.z = 12; }
+      if (latestDungeon) scene3d.syncDungeonEntities(latestDungeon);
+      showToast(target === 'floor_1' ? 'Memasuki Lantai 1 — The Sunken Vault!' : 'Kembali ke Safe Zone Tefern');
+    };
+
+    // ML-Style Attack / Skill 1 / Skill 2 / Ulty / Loot
+    function doAttack(key, mult, cdMs) {
+      const now = Date.now();
+      if (!myPlayer || now < cooldowns[key]) return;
+      cooldowns[key] = now + cdMs;
+      const fxColor = key === 'ult' ? 0xfacc15 : key === 's2' ? 0xa855f7 : key === 's1' ? 0x38bdf8 : 0xef4444;
+      const fwdX = pos.x - Math.sin(yaw) * 2.6;
+      const fwdZ = pos.z - Math.cos(yaw) * 2.6;
+      scene3d.triggerAttackAnim(key);
+      scene3d.spawnSlashFx(pos.x, pos.y, pos.z, yaw, fxColor);
+      if (key === 'atk') {
+        scene3d.spawnHitSpark(fwdX, pos.y, fwdZ, 0xfacc15, 7);
+        scene3d.addScreenShake(0.18, 0.12);
+      } else if (key === 's1') {
+        scene3d.spawnMagicFx(fwdX, pos.y, fwdZ, 0x38bdf8);
+        scene3d.spawnLightningFx(fwdX, pos.y, fwdZ, 12);
+        scene3d.addScreenShake(0.32, 0.18);
+      } else if (key === 's2') {
+        scene3d.spawnFireFx(fwdX, pos.y, fwdZ, 12);
+        scene3d.spawnMagicFx(fwdX, pos.y, fwdZ, 0xa855f7);
+        scene3d.addScreenShake(0.38, 0.22);
+      } else if (key === 'ult') {
+        scene3d.spawnLightningFx(fwdX, pos.y, fwdZ, 18);
+        scene3d.spawnFireFx(fwdX, pos.y, fwdZ, 18);
+        scene3d.spawnMagicFx(pos.x, pos.y, pos.z, 0xfacc15);
+        scene3d.addScreenShake(0.55, 0.34);
+      }
+      // Blood VFX if striking close to any monster
+      if (latestDungeon?.monsters && myPlayer.mapId === 'floor_1') {
+        for (const m of latestDungeon.monsters) {
+          if (Math.hypot(m.x - pos.x, m.z - pos.z) < 6.5) {
+            scene3d.spawnBloodFx(m.x, pos.y, m.z, key === 'ult' ? 14 : 7);
+          }
+        }
+      }
+      if (latestDungeon?.activeBoss && myPlayer.mapId === 'floor_1') {
+        const b = latestDungeon.activeBoss;
+        if (Math.hypot(b.x - pos.x, b.z - pos.z) < 15) {
+          ws.send(JSON.stringify({ type: 'dungeon_attack_boss', skillKey: key, skillMult: mult }));
+          return;
+        }
+      }
+      ws.send(JSON.stringify({ type: 'dungeon_attack_monster', skillKey: key, skillMult: mult }));
+    }
+    document.getElementById('btnAtk').onclick = () => doAttack('atk', 1.0, 450);
+    document.getElementById('btnS1').onclick = () => doAttack('s1', 1.6, 3500);
+    document.getElementById('btnS2').onclick = () => doAttack('s2', 2.1, 6000);
+    document.getElementById('btnUlt').onclick = () => doAttack('ult', 3.0, 12000);
+    document.getElementById('btnLoot').onclick = () => {
+      if (!latestDungeon?.lootDrops) return;
+      let pick = null, bestD = 5.5;
+      for (const l of latestDungeon.lootDrops) {
+        const d = Math.hypot(l.x - pos.x, l.z - pos.z);
+        if (d < bestD) { bestD = d; pick = l; }
+      }
+      if (!pick) { showToast('Tidak ada loot di dekatmu.'); return; }
+      ws.send(JSON.stringify({ type: 'dungeon_pickup', lootId: pick.id }));
+    };
+
+    // WebSocket Messages
+    ws.onmessage = async (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'join_error') {
+        document.getElementById('joinErr').textContent = msg.message;
+      } else if (msg.type === 'joined') {
+        myId = msg.id;
+        myPlayer = msg.player;
+        latestDungeon = msg.dungeon || latestDungeon;
+        scene3d.localPlayerId = myId;
+        if (msg.cooldowns) syncServerCooldowns(msg.cooldowns);
+        pos = { x: myPlayer.x || -4, y: myPlayer.y || 1.7, z: myPlayer.z || 12 };
+        document.getElementById('joinOverlay').style.display = 'none';
+        if (isDroneMode) { pos.y = Math.max(8, pos.y); scene3d.setDroneMode(true); }
+        if (latestDungeon) scene3d.syncDungeonEntities(latestDungeon);
+        updateHud();
+        showToast(`Selamat datang ${myPlayer.name}! (${myPlayer.partyId || ''})`);
+      } else if (msg.type === 'dungeon_state') {
+        if (msg.cooldowns) syncServerCooldowns(msg.cooldowns);
+        myPlayer = msg.player || myPlayer;
+        latestDungeon = msg.dungeon || latestDungeon;
+        if (myPlayer) {
+          if (scene3d.currentMapId !== myPlayer.mapId) await scene3d.loadMap(myPlayer.mapId);
+          pos.x = myPlayer.x; pos.z = myPlayer.z;
+        }
+        scene3d.syncDungeonEntities(latestDungeon);
+        updateHud();
+        if (document.getElementById('bagModal').classList.contains('open')) renderModal();
+      } else if (msg.type === 'dungeon_tx') {
+        if (msg.player) myPlayer = msg.player;
+        if (msg.dungeon) latestDungeon = msg.dungeon;
+        showToast(msg.ok ? `Berhasil (${msg.action})!` : (msg.message || 'Gagal.'));
+        updateHud();
+        renderModal();
+      } else if (msg.type === 'dungeon_hit' || msg.type === 'dungeon_boss_hit') {
+        if (msg.cooldowns) syncServerCooldowns(msg.cooldowns);
+        if (msg.player) myPlayer = msg.player;
+        if (msg.dungeon) latestDungeon = msg.dungeon;
+        if (msg.ok) {
+          scene3d.flashEntity(msg.monsterId || 'boss', msg.dmg ? (msg.isCrit ? `${msg.dmg}!` : String(msg.dmg)) : null);
+          showToast(msg.defeated ? `Defeated! +${msg.coinGain || msg.coinReward || 0} koin` : `Hit ${msg.dmg}${msg.isCrit ? ' CRIT!' : ''}`);
+        } else if (msg.message) {
+          showToast(msg.message);
+        }
+        scene3d.syncDungeonEntities(latestDungeon);
+        updateHud();
+      } else if (msg.type === 'state') {
+        if (msg.dungeon) {
+          const prevCat = latestDungeon?.catalog;
+          const prevShop = latestDungeon?.shopItems;
+          latestDungeon = { ...msg.dungeon };
+          if (!latestDungeon.catalog && prevCat) latestDungeon.catalog = prevCat;
+          if (!latestDungeon.shopItems && prevShop) latestDungeon.shopItems = prevShop;
+          scene3d.syncState(msg);
+          const me = (msg.players || []).find((p) => p.id === myId);
+          if (me) {
+            myPlayer = { ...myPlayer, ...me };
+            if (me.mapId && scene3d.currentMapId !== me.mapId) {
+              await scene3d.loadMap(me.mapId);
+              pos.x = me.x; pos.z = me.z;
+            }
+          }
+          updateHud();
+        }
+      }
+    };
+
+    // Analog & Look controls
+    const joy = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
+    const joyZone = document.getElementById('joyZone');
+    const joyKnob = document.getElementById('joyKnob');
+    joyZone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      joyZone.setPointerCapture(e.pointerId);
+      joy.id = e.pointerId;
+      const r = joyZone.getBoundingClientRect();
+      joy.ox = r.left + r.width / 2; joy.oy = r.top + r.height / 2;
+    });
+    joyZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joy.id) return;
+      const maxR = 42;
+      let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      joy.x = dx / maxR; joy.y = dy / maxR;
+      joyKnob.style.left = `${37 + dx}px`; joyKnob.style.top = `${37 + dy}px`;
+    });
+    const endJoy = (e) => { if (e.pointerId === joy.id) { joy.id = null; joy.x = 0; joy.y = 0; joyKnob.style.left = '37px'; joyKnob.style.top = '37px'; } };
+    joyZone.addEventListener('pointerup', endJoy); joyZone.addEventListener('pointercancel', endJoy);
+
+    const look = { id: null, lx: 0, ly: 0 };
+    document.getElementById('lookZone').addEventListener('pointerdown', (e) => { look.id = e.pointerId; look.lx = e.clientX; look.ly = e.clientY; });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== look.id) return;
+      yaw -= (e.clientX - look.lx) * 0.006;
+      if (isDroneMode) pitch = Math.max(-1.35, Math.min(1.35, pitch - (e.clientY - look.ly) * 0.005));
+      look.lx = e.clientX; look.ly = e.clientY;
+    });
+    window.addEventListener('pointerup', (e) => { if (e.pointerId === look.id) look.id = null; });
+
+    // Drone Flight Controls
+    const bindHold = (id, fn) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(true); });
+      el.addEventListener('pointerup', () => fn(false));
+      el.addEventListener('pointercancel', () => fn(false));
+      el.addEventListener('pointerleave', () => fn(false));
+    };
+    bindHold('droneUpBtn', (v) => { droneUpHeld = v; });
+    bindHold('droneDownBtn', (v) => { droneDownHeld = v; });
+    document.querySelectorAll('[data-drone-spd]').forEach((b) => {
+      b.onclick = () => {
+        droneSpeedMult = Number(b.dataset.droneSpd) || 1;
+        document.querySelectorAll('[data-drone-spd]').forEach((x) => x.classList.toggle('active', x === b));
+      };
+    });
+    document.getElementById('droneGfxBtn').onclick = () => { syncGfxUI(); document.getElementById('gfxModal').classList.add('open'); };
+    const switchDroneMap = async (target) => {
+      if (myPlayer) myPlayer.mapId = target;
+      ws.send(JSON.stringify({ type: 'dungeon_portal', targetMap: target }));
+      await scene3d.loadMap(target);
+      if (target === 'floor_1') { pos.x = -32; pos.y = 14; pos.z = -48; } else { pos.x = -4; pos.y = 12; pos.z = 22; }
+      if (latestDungeon) scene3d.syncDungeonEntities(latestDungeon);
+      showToast(`Drone berpindah ke ${target === 'floor_1' ? 'Lt.1 Vault' : 'Tefern'}`);
+    };
+    document.getElementById('droneMapTefernBtn').onclick = () => switchDroneMap('spawn_hub');
+    document.getElementById('droneMapFloor1Btn').onclick = () => switchDroneMap('floor_1');
+    window.addEventListener('keydown', (e) => keys.add(e.code));
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    // === GRAPHICS SETTINGS & FPS LIMITER ===
+    let gfxSettings = loadGraphicsSettings();
+    function syncGfxUI() {
+      document.querySelectorAll('[data-gfx-mode]').forEach((b) => {
+        b.classList.toggle('gold', b.dataset.gfxMode === gfxSettings.mode);
+      });
+      document.querySelectorAll('[data-fps-cap]').forEach((b) => {
+        b.classList.toggle('green', Number(b.dataset.fpsCap) === gfxSettings.fpsCap);
+      });
+      document.getElementById('gfxPerfToggle').checked = Boolean(gfxSettings.performanceMode);
+      document.getElementById('gfxCullRange').value = gfxSettings.cullDistance;
+      document.getElementById('valCullDist').textContent = `${gfxSettings.cullDistance}m`;
+      document.getElementById('gfxRatioRange').value = Math.round(gfxSettings.pixelRatio * 100);
+      document.getElementById('valPixelRatio').textContent = `${gfxSettings.pixelRatio.toFixed(2)}x`;
+      document.getElementById('gfxLightsRange').value = gfxSettings.maxPointLights;
+      document.getElementById('valLights').textContent = String(gfxSettings.maxPointLights);
+      document.getElementById('gfxFogToggle').checked = Boolean(gfxSettings.fogEnabled);
+      document.getElementById('gfxShadowToggle').checked = Boolean(gfxSettings.shadowsEnabled);
+    }
+    function applyAndSaveGfx(patch) {
+      gfxSettings = saveGraphicsSettings({ ...gfxSettings, ...patch });
+      scene3d.applyGraphicsSettings(gfxSettings);
+      syncGfxUI();
+    }
+    document.getElementById('openGfxBtn').onclick = () => {
+      syncGfxUI();
+      document.getElementById('gfxModal').classList.add('open');
+    };
+    document.getElementById('closeGfxBtn').onclick = () => document.getElementById('gfxModal').classList.remove('open');
+    document.querySelectorAll('[data-gfx-mode]').forEach((b) => {
+      b.onclick = () => applyAndSaveGfx({ mode: b.dataset.gfxMode });
+    });
+    document.querySelectorAll('[data-fps-cap]').forEach((b) => {
+      b.onclick = () => applyAndSaveGfx({ fpsCap: Number(b.dataset.fpsCap) });
+    });
+    document.getElementById('gfxPerfToggle').onchange = (e) => applyAndSaveGfx({ performanceMode: e.target.checked });
+    document.getElementById('gfxCullRange').oninput = (e) => applyAndSaveGfx({ mode: 'custom', cullDistance: Number(e.target.value) });
+    document.getElementById('gfxRatioRange').oninput = (e) => applyAndSaveGfx({ mode: 'custom', pixelRatio: Number(e.target.value) / 100 });
+    document.getElementById('gfxLightsRange').oninput = (e) => applyAndSaveGfx({ mode: 'custom', maxPointLights: Number(e.target.value) });
+    document.getElementById('gfxFogToggle').onchange = (e) => applyAndSaveGfx({ mode: 'custom', fogEnabled: e.target.checked });
+    document.getElementById('gfxShadowToggle').onchange = (e) => applyAndSaveGfx({ mode: 'custom', shadowsEnabled: e.target.checked });
+    syncGfxUI();
+    scene3d.applyGraphicsSettings(gfxSettings);
+
+    let last = performance.now();
+    let lastRenderAt = 0;
+    let fpsFrames = 0;
+    let fpsAccum = 0;
+    let currentFps = 0;
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const minFrameMs = 1000 / Math.max(15, gfxSettings.fpsCap || 60);
+      if (now - lastRenderAt < minFrameMs - 1) return;
+      lastRenderAt = now;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      fpsFrames += 1;
+      fpsAccum += dt;
+      if (fpsAccum >= 0.5) {
+        currentFps = Math.round(fpsFrames / fpsAccum);
+        fpsFrames = 0; fpsAccum = 0;
+        if (document.getElementById('gfxModal').classList.contains('open')) {
+          const st = scene3d.getPerfStats();
+          document.getElementById('gfxTelemetry').textContent = `FPS ${currentFps} • DC ${st.drawCalls} • Tri ${st.triangles} • Ent ${st.visibleEntities}/${st.totalEntities}`;
+        }
+      }
+      if (myId) {
+        let mf = -joy.y, mr = joy.x;
+        if (keys.has('KeyW') || keys.has('ArrowUp')) mf += 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) mf -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) mr += 1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) mr -= 1;
+        const speed = (isDroneMode ? 14 * droneSpeedMult : 9.5) * (myPlayer?.speedMult || 1);
+        let vy = 0;
+        if (isDroneMode) {
+          if (droneUpHeld || keys.has('Space') || keys.has('KeyE')) vy += 1;
+          if (droneDownHeld || keys.has('KeyQ')) vy -= 1;
+        }
+        const moving = Math.abs(mf) > 0.02 || Math.abs(mr) > 0.02 || vy !== 0;
+        if (moving) {
+          const sin = Math.sin(yaw), cos = Math.cos(yaw);
+          const nx = pos.x + (-sin * mf + cos * mr) * speed * dt;
+          const nz = pos.z + (-cos * mf - sin * mr) * speed * dt;
+          if (isDroneMode) {
+            pos.x = nx; pos.z = nz;
+          } else {
+            const col = resolveClientCollision(myPlayer?.mapId || 'spawn_hub', pos.x, pos.z, nx, nz, 0.55);
+            pos.x = col.x; pos.z = col.z;
+          }
+          if (isDroneMode) {
+            pos.y = Math.max(1.2, Math.min(80, pos.y + vy * speed * dt));
+          }
+        }
+        if ((moving || isDroneMode) && now - lastMoveSent > 120 && ws.readyState === 1) {
+          lastMoveSent = now;
+          ws.send(JSON.stringify({ type: 'dungeon_move', mapId: myPlayer?.mapId || 'spawn_hub', x: pos.x, y: pos.y, z: pos.z, yaw, pitch }));
+        }
+        if (isDroneMode) {
+          scene3d.updateDroneCamera(pos.x, pos.y, pos.z, yaw, pitch);
+          const dpt = document.getElementById('dronePosText');
+          if (dpt) dpt.textContent = `Map: ${myPlayer?.mapId === 'floor_1' ? 'LT.1' : 'TEFERN'} • X:${pos.x.toFixed(0)} Y:${pos.y.toFixed(0)} Z:${pos.z.toFixed(0)} • Stealth`;
+        } else {
+          scene3d.updateLocalHero(pos.x, pos.y, pos.z, yaw);
+        }
+      }
+      renderCooldownUI();
+      scene3d.render(dt, now / 1000);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
